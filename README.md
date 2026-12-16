@@ -1,6 +1,6 @@
 # prd-review-agent
 
-마스터 PRD를 읽고, 개발설계서를 쓰기 전에 영역별로 부족한 정보를 질문 목록으로 돌려주는 Claude Code 플러그인입니다.
+마스터 PRD를 읽고, 개발설계서를 쓰기 전에 영역별로 부족한 정보를 질문 목록으로 돌려주는 Claude Code 플러그인입니다. 핵심 스킬은 Agent Skills 형식이라 Codex, Gemini CLI, GitHub Copilot, Cursor 같은 다른 AI 클라이언트에도 설치할 수 있습니다.
 
 대상 영역은 UX/디자인, 프론트엔드, 프론트엔드의 백엔드(BFF), 백엔드(코어뱅킹: 계정계와 MSA)입니다.
 
@@ -16,6 +16,45 @@ Claude Code 세션에서:
 터미널에서는 `claude plugin marketplace add hermell/prd-review-agent` 후 `claude plugin install prd-review-agent@prd-review-agent`.
 
 이 저장소를 직접 열면 `.claude/`가 `skills/`, `agents/`를 가리키므로 설치 없이 `/prd-review`로 바로 쓸 수 있습니다.
+
+### 다른 AI 클라이언트에 설치
+
+`skills/prd-review/` 폴더는 여러 AI 클라이언트가 함께 쓰는 [Agent Skills](https://agentskills.io) 형식(`SKILL.md` + 부속 파일)이라 Codex, Gemini CLI, GitHub Copilot, Cursor 등에서도 쓸 수 있습니다. 먼저 차이점을 알아 두세요.
+
+- 영역별 서브에이전트 5개(`agents/`)는 Claude Code 전용입니다. 다른 클라이언트에서는 에이전트 하나가 공통, UX, FE, BFF, 코어뱅킹을 차례로 검토합니다. 리포트 형식은 같고 시간이 더 걸립니다.
+- 검사 스크립트를 쓰려면 `python3`가 있어야 합니다. 없으면 검사를 건너뛰었다고 알려 줍니다.
+- 폴더 이름은 `prd-review` 그대로 두세요. 몇몇 클라이언트는 폴더 이름과 `SKILL.md`의 `name`이 같아야 읽습니다.
+
+**한 줄 설치 (클라이언트 공통, Node.js 22.20 이상)**
+
+[skills CLI](https://github.com/vercel-labs/skills)가 클라이언트별 폴더에 맞춰 넣어 줍니다. 기본은 현재 프로젝트에 설치하고, `-g`를 붙이면 내 계정 전체에 설치합니다.
+
+```
+npx skills add hermell/prd-review-agent --skill prd-review -a codex
+npx skills add hermell/prd-review-agent --skill prd-review -a gemini-cli -a github-copilot -a cursor
+```
+
+**클라이언트별 설치**
+
+직접 복사할 때는 저장소의 `skills/prd-review/` 폴더를 통째로 아래 위치에 넣습니다.
+
+```
+git clone https://github.com/hermell/prd-review-agent.git /tmp/prd-review-agent
+mkdir -p .agents/skills
+cp -r /tmp/prd-review-agent/skills/prd-review .agents/skills/
+```
+
+| 클라이언트 | 프로젝트 폴더 | 내 계정 전체 | 다른 설치 방법 | 실행 |
+| --- | --- | --- | --- | --- |
+| OpenAI Codex (CLI, IDE) | `.agents/skills/` | `~/.agents/skills/` | Codex 안에서 `$skill-installer`에게 이 저장소의 `skills/prd-review` 설치를 요청 | `$prd-review docs/master-prd.md` 또는 `/skills`에서 선택 |
+| Gemini CLI | `.gemini/skills/` 또는 `.agents/skills/` | `~/.gemini/skills/` 또는 `~/.agents/skills/` | 클론 후 `gemini skills link /tmp/prd-review-agent/skills/prd-review` | "docs/master-prd.md 설계 착수 전에 검토해줘" (활성화 허락 요청이 뜨면 승인) |
+| GitHub Copilot (VS Code, CLI, 클라우드 에이전트) | `.github/skills/`, `.agents/skills/`, `.claude/skills/` | `~/.copilot/skills/` 또는 `~/.agents/skills/` | `gh skill install hermell/prd-review-agent prd-review` (GitHub CLI 2.90 이상) | 채팅에서 `/prd-review docs/master-prd.md` |
+| Cursor | `.agents/skills/` 또는 `.cursor/skills/` (`.claude/skills/`도 읽음) | `~/.agents/skills/` 또는 `~/.cursor/skills/` | | Agent 채팅에서 `/prd-review` |
+| Claude 앱 (claude.ai, Claude Desktop) | | | `skills/prd-review` 폴더를 `prd-review.zip`으로 압축해 업로드. 사이드바 Plugins(또는 Customize > Skills)에서 업로드하고, 설정에서 코드 실행과 파일 만들기를 켜 둬야 합니다 | PRD 파일을 올리고 "설계 착수 전에 검토해줘" |
+
+압축 파일은 `cd skills && zip -r ../prd-review.zip prd-review`로 만듭니다.
+
+이 저장소를 Copilot이나 Cursor로 직접 열면 `.claude/skills/`를 읽으므로 따로 설치하지 않아도 됩니다. 클라이언트마다 폴더 위치와 명령이 자주 바뀌니, 안 잡히면 각 클라이언트의 Agent Skills 문서를 확인하세요.
 
 ## 사용법
 
