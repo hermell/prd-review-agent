@@ -1,32 +1,75 @@
 # prd-review-agent
 
-마스터 PRD를 읽고, 개발설계서를 쓰기 전에 영역별로 부족한 정보를 질문 목록으로 돌려주는 Claude Code 에이전트입니다.
+마스터 PRD를 읽고, 개발설계서를 쓰기 전에 영역별로 부족한 정보를 질문 목록으로 돌려주는 Claude Code 플러그인입니다.
 
 대상 영역은 UX/디자인, 프론트엔드, 프론트엔드의 백엔드(BFF), 백엔드(코어뱅킹: 계정계와 MSA)입니다.
+
+## 설치
+
+Claude Code 세션에서:
+
+```
+/plugin marketplace add hermell/prd-review-agent
+/plugin install prd-review-agent@prd-review-agent
+```
+
+터미널에서는 `claude plugin marketplace add hermell/prd-review-agent` 후 `claude plugin install prd-review-agent@prd-review-agent`.
+
+이 저장소를 직접 열면 `.claude/`가 `skills/`, `agents/`를 가리키므로 설치 없이 `/prd-review`로 바로 쓸 수 있습니다.
+
+## 사용법
+
+```
+/prd-review-agent:prd-review docs/master-prd.md
+```
+
+"docs/master-prd.md 설계 착수 전에 검토해줘"처럼 말로 요청해도 스킬이 실행됩니다.
+
+1. 공통, UX, FE, BFF, 코어뱅킹 서브에이전트 다섯이 동시에 체크리스트를 판정합니다. 중간 결과는 `docs/.prd-review/master-prd/`에 남습니다.
+2. 결과를 합치면서 영역 간 중복 질문을 한 곳으로 모으고 우선순위(P0/P1/P2)를 정리합니다.
+3. `docs/master-prd.gap-report.md`를 쓰고, 검사 스크립트로 형식과 건수를 확인합니다.
+4. 답변을 받은 뒤 `/prd-review-agent:prd-review docs/master-prd.md --answers answers.md` 또는 "답변 반영해서 다시 검토해줘"라고 하면 답이 온 항목만 다시 판정합니다.
 
 ## 구성
 
 ```
-.claude/agents/prd-gap-reviewer.md   에이전트 정의
-checklists/                          영역별 필수 정보 체크리스트
-  common.md  ux-design.md  frontend.md  bff.md  core-banking.md
-templates/gap-report.md              출력 리포트 형식
-examples/                            예시 PRD와 갭 리포트
-  virtual-institution-inquiry/       가상 기관 조회 PRD 예제 (질문 56건)
+.claude-plugin/
+  plugin.json            플러그인 정의
+  marketplace.json       이 저장소를 마켓플레이스로 등록
+skills/prd-review/       /prd-review 스킬 (실행 순서와 병합 규칙)
+  SKILL.md
+  references/review-rules.md   판정, 질문, 우선순위, 중복 규칙 (모든 서브에이전트 공유)
+  checklists/            영역별 필수 정보 체크리스트
+  templates/gap-report.md      리포트 형식
+  scripts/validate_report.py   리포트 형식, 전 항목 판정, 요약 건수 검사
+agents/                  영역별 검토 서브에이전트 5개
+  common-reviewer.md  ux-reviewer.md  fe-reviewer.md  bff-reviewer.md  cb-reviewer.md
+examples/                골든 샘플 (PRD와 기대 리포트)
+  virtual-institution-inquiry/   가상 기관 조회 (질문 56건)
+eval/
+  run_golden.sh          골든 샘플로 에이전트 실행, 검사, 비교
+  compare_report.py      골든 대비 판정 일치율, P0/P1 재현율, 우선순위 일치율
+.github/workflows/check.yml    PR마다 정적 검사, 수동 실행 시 골든 평가
 ```
 
-## 사용법
+## 평가
 
-1. 이 저장소를 클론하거나, `.claude/agents/`, `checklists/`, `templates/`를 작업할 프로젝트에 복사합니다.
-2. Claude Code에서 다음처럼 요청합니다.
+리포트 하나 검사:
 
 ```
-prd-gap-reviewer 에이전트로 docs/master-prd.md 를 검토해줘
+python3 skills/prd-review/scripts/validate_report.py docs/master-prd.gap-report.md
 ```
 
-3. PRD와 같은 폴더에 `<PRD 파일명>.gap-report.md`가 생깁니다.
-4. 답변을 받은 뒤 "답변 반영해서 다시 검토해줘"라고 하면 남은 질문만 다시 정리합니다.
+골든 샘플로 에이전트 전체 평가 (claude CLI 로그인 필요):
+
+```
+eval/run_golden.sh
+```
+
+기본 통과 기준은 P0 재현율 80%, 갭 일치율 80%입니다. `compare_report.py`의 `--min-p0-recall`, `--min-gap-agreement`로 바꿀 수 있습니다. GitHub Actions에서 돌리려면 저장소 시크릿에 `ANTHROPIC_API_KEY`를 넣고 check 워크플로를 `run_golden`을 켜고 수동 실행합니다.
+
+골든 샘플을 늘리려면 `examples/<이름>/`에 `master-prd.md`와 검토를 마친 `master-prd.gap-report.md`를 넣으면 됩니다. 기대 리포트는 검사 스크립트를 통과해야 합니다.
 
 ## 체크리스트 고치기
 
-항목을 추가하거나 우선순위를 바꾸려면 `checklists/`의 표만 고치면 됩니다. 에이전트는 실행할 때마다 체크리스트를 새로 읽습니다.
+항목을 추가하거나 우선순위를 바꾸려면 `skills/prd-review/checklists/`의 표만 고치면 됩니다. 검사 스크립트와 서브에이전트가 실행할 때마다 새로 읽습니다. 체크리스트를 바꾸면 골든 리포트의 판정 상세에도 해당 ID를 넣어야 CI가 통과합니다.

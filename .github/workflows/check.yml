@@ -1,0 +1,56 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_golden:
+        description: "골든 샘플로 에이전트를 실제 실행 (ANTHROPIC_API_KEY 시크릿 필요)"
+        type: boolean
+        default: false
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 플러그인 매니페스트 검사
+        run: npx -y @anthropic-ai/claude-code plugin validate .
+      - name: 골든 리포트 형식 검사
+        run: |
+          for r in examples/*/*.gap-report.md; do
+            python3 skills/prd-review/scripts/validate_report.py "$r"
+          done
+      - name: 비교 스크립트 자체 점검 (골든 대 골든은 100%)
+        run: |
+          for r in examples/*/*.gap-report.md; do
+            python3 eval/compare_report.py "$r" "$r" --min-p0-recall 1 --min-gap-agreement 1
+          done
+
+  golden:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_golden
+    needs: static
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install -g @anthropic-ai/claude-code
+      - name: 골든 샘플 실행과 비교
+        run: EVAL_OUT=eval/out/ci eval/run_golden.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: golden-eval
+          path: eval/out/ci

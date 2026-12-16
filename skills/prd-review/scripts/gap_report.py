@@ -1,0 +1,129 @@
+"""갭 리포트와 체크리스트를 읽는 공용 파서. 표준 라이브러리만 쓴다."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# 요약 표의 행 이름, 질문 절 제목, ID 접두어
+AREAS = [
+    ("C", "공통(C)", "공통 질문", "common.md"),
+    ("UX", "UX/디자인(UX)", "UX/디자인 질문", "ux-design.md"),
+    ("FE", "프론트엔드(FE)", "프론트엔드 질문", "frontend.md"),
+    ("BFF", "BFF", "BFF 질문", "bff.md"),
+    ("CB", "코어뱅킹(CB)", "코어뱅킹 질문", "core-banking.md"),
+]
+PREFIXES = [a[0] for a in AREAS]
+VERDICTS = ["충족", "부분", "누락", "해당 없음", "추가"]
+SUMMARY_COLS = ["충족", "부분", "누락", "해당 없음", "P0", "P1", "P2"]
+REQUIRED_FIELDS = ["질문", "왜 필요한가", "PRD 근거", "담당"]
+
+ID_RE = r"(?:C|UX|FE|BFF|CB)-(?:\d{2}|추가-\d{2})"
+QUESTION_HEAD = re.compile(rf"^###\s+\[(P[0-2])\]\s+({ID_RE})\s*(.*)$")
+TABLE_ROW = re.compile(r"^\|(.+)\|\s*$")
+
+
+def prefix_of(item_id: str) -> str:
+    return item_id.split("-", 1)[0]
+
+
+def is_added(item_id: str) -> bool:
+    return "-추가-" in item_id
+
+
+@dataclass
+class Question:
+    priority: str
+    id: str
+    title: str
+    section: str
+    fields: dict[str, str] = field(default_factory=dict)
+    line: int = 0
+
+
+@dataclass
+class Report:
+    path: Path
+    header: dict[str, str] = field(default_factory=dict)
+    summary: dict[str, dict[str, int | None]] = field(default_factory=dict)
+    summary_raw: dict[str, list[str]] = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
+    questions: list[Question] = field(default_factory=list)
+    verdicts: dict[str, tuple[str, str]] = field(default_factory=dict)
+    duplicate_verdicts: list[str] = field(default_factory=list)
+    sections: list[str] = field(default_factory=list)
+
+
+def split_row(line: str) -> list[str] | None:
+    m = TABLE_ROW.match(line.strip())
+    if not m:
+        return None
+    return [c.strip() for c in m.group(1).split("|")]
+
+
+def load_checklist_ids(checklist_dir: Path) -> dict[str, dict[str, str]]:
+    """{접두어: {ID: 기본 우선순위}}"""
+    result: dict[str, dict[str, str]] = {}
+    for prefix, _, _, filename in AREAS:
+        ids: dict[str, str] = {}
+        for line in (checklist_dir / filename).read_text(encoding="utf-8").splitlines():
+            cells = split_row(line)
+            if cells and re.fullmatch(ID_RE, cells[0]) and prefix_of(cells[0]) == prefix:
+                ids[cells[0]] = cells[-1]
+        result[prefix] = ids
+    return result
+
+
+def parse_report(path: Path) -> Report:
+    rep = Report(path=path)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    section = ""
+    current: Question | None = None
+    for i, raw in enumerate(lines, 1):
+        line = raw.rstrip()
+        if line.startswith("## "):
+            section = line[3:].strip()
+            rep.sections.append(section)
+            current = None
+            continue
+        if not section:
+            m = re.match(r"^-\s*(PRD|검토일|판정):\s*(.+)$", line)
+            if m:
+                rep.header[m.group(1)] = m.group(2).strip()
+            continue
+        m = QUESTION_HEAD.match(line)
+        if m:
+            current = Question(m.group(1), m.group(2), m.group(3).strip(), section, line=i)
+            rep.questions.append(current)
+            continue
+        if line.startswith("### "):
+            current = None
+            continue
+        if current is not None:
+            fm = re.match(r"^-\s*([^:]+):\s*(.*)$", line)
+            if fm:
+                current.fields[fm.group(1).strip()] = fm.group(2).strip()
+            continue
+        cells = split_row(line)
+        if section == "요약":
+            if cells:
+                label = cells[0]
+                if label in [a[1] for a in AREAS]:
+                    rep.summary_raw[label] = cells[1:]
+                    vals: dict[str, int | None] = {}
+                    for col, v in zip(SUMMARY_COLS, cells[1:]):
+                        vals[col] = int(v) if v.isdigit() else None
+                    rep.summary[label] = vals
+            elif line.startswith("- "):
+                rep.notes.append(line)
+        elif section == "판정 상세" and cells and re.fullmatch(ID_RE, cells[0]):
+            if cells[0] in rep.verdicts:
+                rep.duplicate_verdicts.append(cells[0])
+            rep.verdicts[cells[0]] = (cells[1] if len(cells) > 1 else "", cells[2] if len(cells) > 2 else "")
+    return rep
+
+
+def redirect_target(reason: str) -> str | None:
+    m = re.search(rf"질문은\s+({ID_RE})", reason)
+    return m.group(1) if m else None
