@@ -76,6 +76,8 @@ PRD는 IT 지식이 없는 현업 부서가 쓴다고 보고 질문을 나눕니
 - 현업 질문: 범위, 대상 고객, 업무 정책, 고객 화면, 동의, 목표처럼 현업이 정할 것만 묻습니다. 질문마다 쉬운 말로 쓴 선택지와 추천안이 붙고, "모르겠음"을 고르면 설계팀 추천안으로 진행합니다.
 - 설계 위임: API, 인증 토큰, 타임아웃, 트랜잭션, 배치 같은 기술 설계는 현업에게 묻지 않습니다. 리포트의 `설계팀 확인 목록`으로 모아 CBE, 코어뱅킹 설계팀이 공통 API 카탈로그와 공통 SDD를 쓸 때 씁니다.
 - 체크리스트의 `질문 대상` 칸(현업/설계)이 이 구분의 기본값입니다.
+- CBE는 업무 자체 처리, 데이터 관리, 통합관리자, 기존 전문·공통 기능 재사용, 업무 완료 기준을 포함해 17개 항목을 검토합니다. 17개 질문을 반드시 하는 것이 아니라 확인된 내용은 생략하고 기술 판단은 설계팀에 인계합니다.
+- 관련 PRD, 운영 가이드, 제휴사 연계 설계서·API 명세가 있다면 요청에 열람 허용 파일 경로를 함께 지정할 수 있습니다. CBE는 제공된 근거를 먼저 대조하고 자료가 부족하면 확보 가능 여부만 현업에 묻습니다.
 - 인터뷰 모드: `/prd-review-agent:prd-review docs/master-prd.md --interview` 또는 "하나씩 물어봐줘"라고 하면 질문을 하나씩 보여주고, 답을 `docs/master-prd.answers.md`에 쌓은 뒤 리포트를 다시 판정합니다.
 
 ## 구성
@@ -93,7 +95,7 @@ skills/prd-review/       /prd-review 스킬 (실행 순서와 병합 규칙)
 agents/                  영역별 검토 서브에이전트 5개
   common-reviewer.md  ux-reviewer.md  cfe-reviewer.md  cbe-reviewer.md  cb-reviewer.md
 examples/                골든 샘플 (PRD와 기대 리포트)
-  upbit-lounge/                  업비트 라운지 (Confluence MFS PRD, 현업 질문 44건, 설계 위임 21건)
+  upbit-lounge/                  업비트 라운지 (Confluence MFS PRD, 현업 질문 45건, 설계 위임 24건)
 eval/
   run_golden.sh          골든 샘플로 에이전트 실행, 검사, 비교
   compare_report.py      골든 대비 판정 일치율, P0/P1 재현율, 우선순위 일치율
