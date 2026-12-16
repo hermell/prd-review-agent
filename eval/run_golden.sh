@@ -3,7 +3,7 @@
 #
 # 사용법:
 #   eval/run_golden.sh                      # examples/ 아래 모든 예제
-#   eval/run_golden.sh virtual-institution-inquiry
+#   eval/run_golden.sh upbit-lounge
 #
 # 필요: claude CLI(로그인 또는 ANTHROPIC_API_KEY), python3
 # 환경 변수:

@@ -19,9 +19,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gap_report import (  # noqa: E402
     AREAS,
     REQUIRED_FIELDS,
+    DESIGN_SECTION,
     VERDICTS,
     is_added,
     load_checklist_ids,
+    load_checklist_targets,
     parse_report,
     prefix_of,
     redirect_target,
@@ -36,12 +38,13 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
     warnings: list[str] = []
     rep = parse_report(report_path)
     checklists = load_checklist_ids(checklist_dir)
+    targets = load_checklist_targets(checklist_dir)
 
     # 1. 머리말과 절
     for key in ("PRD", "검토일", "판정"):
         if key not in rep.header:
             errors.append(f"머리말에 '- {key}:' 줄이 없다")
-    for name in ["요약"] + [a[2] for a in AREAS] + ["판정 상세"]:
+    for name in ["요약"] + [a[2] for a in AREAS] + [DESIGN_SECTION, "판정 상세"]:
         if name not in rep.sections:
             errors.append(f"'## {name}' 절이 없다")
 
@@ -62,6 +65,18 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
             errors.append(f"{item_id}: 체크리스트에 없는 ID다")
         if not reason:
             warnings.append(f"{item_id}: 근거 또는 이유가 비어 있다")
+        if verdict == "설계 위임":
+            if is_added(item_id):
+                errors.append(f"{item_id}: '추가' 항목은 설계 위임으로 판정하지 않는다")
+            if item_id not in rep.design_items:
+                errors.append(f"{item_id}: 설계 위임인데 '{DESIGN_SECTION}' 표에 없다")
+            if targets.get(item_id) == "현업":
+                warnings.append(f"{item_id}: 질문 대상이 현업인 항목을 설계 위임으로 판정했다")
+    for item_id, cells in rep.design_items.items():
+        if rep.verdicts.get(item_id, ("",))[0] != "설계 위임":
+            errors.append(f"{item_id}: '{DESIGN_SECTION}' 표에 있지만 판정이 설계 위임이 아니다")
+        if len(cells) < 2 or not cells[0] or not cells[1]:
+            errors.append(f"{item_id}: '{DESIGN_SECTION}' 표의 '설계팀이 정할 것'이나 '산출물'이 비었다")
 
     # 3. 질문 블록
     q_by_id: dict[str, list] = {}
@@ -82,9 +97,11 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
             errors.append(f"{where}: 판정 상세에 없는 ID의 질문이다")
         elif verdict not in GAP:
             errors.append(f"{where}: 판정이 '{verdict}'인데 질문이 있다")
-        ex = q.fields.get("답 예시", "")
-        if ex and "예시" not in ex and "사실 아님" not in ex:
-            warnings.append(f"{where}: 답 예시에 '(형태 예시, 사실 아님)' 표시가 없다")
+        choices = q.fields.get("선택지", "")
+        if choices and "모르겠음" not in choices:
+            warnings.append(f"{where}: 선택지에 '모르겠음(설계팀 추천안으로 진행)'이 없다")
+        if choices and len(re.findall(r"[①②③④⑤]", choices)) < 2:
+            warnings.append(f"{where}: 선택지가 2개보다 적다")
         default_p = checklists.get(prefix_of(q.id), {}).get(q.id)
         if default_p and default_p != q.priority and "우선순위 조정" not in q.fields:
             warnings.append(f"{where}: 기본 {default_p}에서 {q.priority}로 바꿨는데 '우선순위 조정:' 줄이 없다")
@@ -119,7 +136,7 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
         pc = Counter(q.priority for q in qs)
         pc["P2"] += omitted_p2[prefix]
         expect = {"충족": actual["충족"], "부분": actual["부분"], "누락": actual["누락"],
-                  "해당 없음": actual["해당 없음"], "P0": pc["P0"], "P1": pc["P1"], "P2": pc["P2"]}
+                  "설계 위임": actual["설계 위임"], "해당 없음": actual["해당 없음"], "P0": pc["P0"], "P1": pc["P1"], "P2": pc["P2"]}
         for col, want in expect.items():
             got = row.get(col)
             if got is None:

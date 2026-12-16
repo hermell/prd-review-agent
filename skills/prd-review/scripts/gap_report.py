@@ -15,9 +15,10 @@ AREAS = [
     ("CB", "코어뱅킹(CB)", "코어뱅킹 질문", "core-banking.md"),
 ]
 PREFIXES = [a[0] for a in AREAS]
-VERDICTS = ["충족", "부분", "누락", "해당 없음", "추가"]
-SUMMARY_COLS = ["충족", "부분", "누락", "해당 없음", "P0", "P1", "P2"]
-REQUIRED_FIELDS = ["질문", "왜 필요한가", "PRD 근거", "담당"]
+VERDICTS = ["충족", "부분", "누락", "설계 위임", "해당 없음", "추가"]
+SUMMARY_COLS = ["충족", "부분", "누락", "설계 위임", "해당 없음", "P0", "P1", "P2"]
+REQUIRED_FIELDS = ["질문", "선택지", "추천", "왜 필요한가", "PRD 근거", "담당"]
+DESIGN_SECTION = "설계팀 확인 목록"
 
 ID_RE = r"(?:C|UX|FE|BFF|CB)-(?:\d{2}|추가-\d{2})"
 QUESTION_HEAD = re.compile(rf"^###\s+\[(P[0-2])\]\s+({ID_RE})\s*(.*)$")
@@ -52,6 +53,7 @@ class Report:
     questions: list[Question] = field(default_factory=list)
     verdicts: dict[str, tuple[str, str]] = field(default_factory=dict)
     duplicate_verdicts: list[str] = field(default_factory=list)
+    design_items: dict[str, list[str]] = field(default_factory=dict)
     sections: list[str] = field(default_factory=list)
 
 
@@ -60,6 +62,17 @@ def split_row(line: str) -> list[str] | None:
     if not m:
         return None
     return [c.strip() for c in m.group(1).split("|")]
+
+
+def load_checklist_targets(checklist_dir: Path) -> dict[str, str]:
+    """{ID: 질문 대상(현업/설계)}. 질문 대상 칸이 없으면 비어 있다."""
+    result: dict[str, str] = {}
+    for prefix, _, _, filename in AREAS:
+        for line in (checklist_dir / filename).read_text(encoding="utf-8").splitlines():
+            cells = split_row(line)
+            if cells and re.fullmatch(ID_RE, cells[0]) and len(cells) >= 5 and cells[-2] in ("현업", "설계"):
+                result[cells[0]] = cells[-2]
+    return result
 
 
 def load_checklist_ids(checklist_dir: Path) -> dict[str, dict[str, str]]:
@@ -117,6 +130,8 @@ def parse_report(path: Path) -> Report:
                     rep.summary[label] = vals
             elif line.startswith("- "):
                 rep.notes.append(line)
+        elif section == DESIGN_SECTION and cells and re.fullmatch(ID_RE, cells[0]):
+            rep.design_items[cells[0]] = cells[1:]
         elif section == "판정 상세" and cells and re.fullmatch(ID_RE, cells[0]):
             if cells[0] in rep.verdicts:
                 rep.duplicate_verdicts.append(cells[0])
