@@ -10,8 +10,8 @@ from pathlib import Path
 AREAS = [
     ("C", "공통(C)", "공통 질문", "common.md"),
     ("UX", "UX/디자인(UX)", "UX/디자인 질문", "ux-design.md"),
-    ("FE", "프론트엔드(FE)", "프론트엔드 질문", "frontend.md"),
-    ("BFF", "BFF", "BFF 질문", "bff.md"),
+    ("CFE", "채널 프론트엔드(CFE)", "채널 프론트엔드 질문", "channel-frontend.md"),
+    ("CBE", "채널 백엔드(CBE)", "채널 백엔드 질문", "channel-backend.md"),
     ("CB", "코어뱅킹(CB)", "코어뱅킹 질문", "core-banking.md"),
 ]
 PREFIXES = [a[0] for a in AREAS]
@@ -20,7 +20,7 @@ SUMMARY_COLS = ["충족", "부분", "누락", "설계 위임", "해당 없음", 
 REQUIRED_FIELDS = ["질문", "선택지", "추천", "왜 필요한가", "PRD 근거", "담당"]
 DESIGN_SECTION = "설계팀 확인 목록"
 
-ID_RE = r"(?:C|UX|FE|BFF|CB)-(?:\d{2}|추가-\d{2})"
+ID_RE = r"(?:C|UX|CFE|CBE|CB)-(?:\d{2}|추가-\d{2})"
 QUESTION_HEAD = re.compile(rf"^###\s+\[(P[0-2])\]\s+({ID_RE})\s*(.*)$")
 TABLE_ROW = re.compile(r"^\|(.+)\|\s*$")
 

@@ -1,6 +1,6 @@
 ---
 name: prd-review
-description: 마스터 PRD를 읽고 UX/디자인, 프론트엔드, 프론트엔드의 백엔드(BFF), 백엔드 코어뱅킹 개발설계서를 쓰기 전에 부족한 정보를 영역별 질문 리포트로 만든다. 마스터 PRD 검토, 설계 착수 전 갭 분석, PRD 보완 질문 요청, 답변 반영 재검토에 쓴다.
+description: 마스터 PRD를 읽고 UX/디자인, 채널 프론트엔드(CFE), 채널 백엔드(CBE), 백엔드 코어뱅킹 개발설계서를 쓰기 전에 부족한 정보를 영역별 질문 리포트로 만든다. 마스터 PRD 검토, 설계 착수 전 갭 분석, PRD 보완 질문 요청, 답변 반영 재검토에 쓴다.
 argument-hint: "[PRD 파일 경로] [--interview] [--answers 답변 파일]"
 allowed-tools: Read, Write, Edit, Glob, Grep, Agent, AskUserQuestion, Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/validate_report.py" *)
 ---
@@ -11,12 +11,12 @@ allowed-tools: Read, Write, Edit, Glob, Grep, Agent, AskUserQuestion, Bash(pytho
 
 이 스킬은 영역별 검토를 서브에이전트에 나눠 맡기고, 결과를 하나의 갭 리포트로 합친 뒤 형식을 검사한다.
 
-PRD 작성자는 IT 지식이 없는 현업 부서 직원이다. 리포트의 질문은 현업이 고를 수 있는 유도질문이고, API와 기술 설계 빈칸은 현업에게 묻지 않고 `설계팀 확인 목록`으로 넘긴다. BFF와 코어뱅킹 설계팀은 이 목록을 공통 API 카탈로그와 공통 SDD 작업에 쓴다.
+PRD 작성자는 IT 지식이 없는 현업 부서 직원이다. 리포트의 질문은 현업이 고를 수 있는 유도질문이고, API와 기술 설계 빈칸은 현업에게 묻지 않고 `설계팀 확인 목록`으로 넘긴다. CBE와 코어뱅킹 설계팀은 이 목록을 공통 API 카탈로그와 공통 SDD 작업에 쓴다.
 
 ## 번들 파일
 
 - 규칙: `${CLAUDE_SKILL_DIR}/references/review-rules.md`
-- 체크리스트: `${CLAUDE_SKILL_DIR}/checklists/` 의 `common.md`, `ux-design.md`, `frontend.md`, `bff.md`, `core-banking.md`
+- 체크리스트: `${CLAUDE_SKILL_DIR}/checklists/` 의 `common.md`, `ux-design.md`, `channel-frontend.md`, `channel-backend.md`, `core-banking.md`
 - 리포트 형식: `${CLAUDE_SKILL_DIR}/templates/gap-report.md`
 - 검사 스크립트: `${CLAUDE_SKILL_DIR}/scripts/validate_report.py`
 
@@ -45,8 +45,8 @@ Codex, Gemini CLI, GitHub Copilot, Cursor 같은 다른 클라이언트는 이 �
 | --- | --- | --- |
 | common-reviewer | common.md | `WORK/common.md` |
 | ux-reviewer | ux-design.md | `WORK/ux.md` |
-| fe-reviewer | frontend.md | `WORK/fe.md` |
-| bff-reviewer | bff.md | `WORK/bff.md` |
+| cfe-reviewer | channel-frontend.md | `WORK/cfe.md` |
+| cbe-reviewer | channel-backend.md | `WORK/cbe.md` |
 | cb-reviewer | core-banking.md | `WORK/cb.md` |
 
 각 프롬프트에는 절대 경로로 다음 네 줄을 넣는다.
@@ -58,24 +58,24 @@ PRD: <PRD 절대 경로>
 출력: <WORK 안의 출력 파일 절대 경로>
 ```
 
-서브에이전트를 쓸 수 없는 환경이면(대체 절차) 공통, UX, FE, BFF, 코어뱅킹 순서로 한 영역씩 직접 수행해 같은 파일을 만든다. 영역마다 규칙 파일과 그 영역 체크리스트만 기준으로 삼고, 앞 영역 결과에 끌려가지 않도록 체크리스트 전 항목을 처음부터 판정한다.
+서브에이전트를 쓸 수 없는 환경이면(대체 절차) 공통, UX, CFE, CBE, 코어뱅킹 순서로 한 영역씩 직접 수행해 같은 파일을 만든다. 영역마다 규칙 파일과 그 영역 체크리스트만 기준으로 삼고, 앞 영역 결과에 끌려가지 않도록 체크리스트 전 항목을 처음부터 판정한다.
 
 ## 2. 병합
 
 다섯 결과 파일과 규칙 파일, 리포트 형식을 읽고 `REPORT`를 쓴다.
 
 1. 영역 간 중복을 정리한다. 각 결과의 `다른 영역과 겹칠 수 있는 질문`과 질문 내용을 비교해, 같은 정보를 묻는 질문은 규칙의 `영역 간 중복` 순서에 따라 한 곳에만 남긴다. 남긴 블록의 `관련 ID`에 다른 ID를 모두 적고, 지운 쪽 판정 근거 끝에 `질문은 <ID>`를 붙인다. 판정 자체는 바꾸지 않는다.
-2. 다섯 결과의 `설계팀 확인 목록` 표를 공통, UX, FE, BFF, CB 순으로 합쳐 리포트의 `설계팀 확인 목록` 절에 쓴다. 같은 내용을 여러 영역이 적었으면 한 줄로 합치고 ID는 각각 남긴다.
+2. 다섯 결과의 `설계팀 확인 목록` 표를 공통, UX, CFE, CBE, CB 순으로 합쳐 리포트의 `설계팀 확인 목록` 절에 쓴다. 같은 내용을 여러 영역이 적었으면 한 줄로 합치고 ID는 각각 남긴다.
 3. 한 ID에 질문 블록이 둘 이상이거나 규칙에 없는 ID(예: `C-06-1`)가 있으면 가장 먼저 정할 질문 하나만 블록으로 남기고, 나머지는 그 ID 판정 근거에 `이어서 물을 것: ...`으로 옮긴다.
 4. 한 질문이 다른 질문의 답에 따라 달라지면(예: 조회 방식 충돌) 그 질문을 공통 질문 맨 앞에 둔다.
 5. 영역별 질문이 15건을 넘으면 규칙의 `분량`대로 P2를 생략한다.
 6. 요약 표를 센다. 충족/부분/누락/설계 위임/해당 없음은 체크리스트 기본 항목만 센다(`추가` 제외). P0/P1/P2는 그 영역 절에 남은 질문 블록 수에 생략한 P2 수를 더한다. `추가` 질문은 자기 영역 질문 수에 넣는다.
 7. 요약 표 아래에 다음을 적는다.
    - `- 질문 N건(P0 a, P1 b, P2 c).` 와 설계 위임 건수, `추가` 항목이 어디 들어 있는지
-   - 중복을 정리한 ID 쌍 (`FE-03은 BFF-01에서 묻는다` 형식)
+   - 중복을 정리한 ID 쌍 (`CFE-03은 CBE-01에서 묻는다` 형식)
    - 가장 먼저 답해야 할 질문 한 개와 이유
 8. 판정: P0 질문이 하나라도 있으면 `P0 해소 후 착수 가능`, 없으면 `설계 착수 가능`.
-9. 판정 상세 표에는 공통, UX, FE, BFF, CB 순으로 모든 ID를 넣는다.
+9. 판정 상세 표에는 공통, UX, CFE, CBE, CB 순으로 모든 ID를 넣는다.
 
 ## 3. 검사
 
