@@ -11,7 +11,8 @@
 checklists/                          영역별 필수 정보 체크리스트
   common.md  ux-design.md  frontend.md  bff.md  core-banking.md
 templates/gap-report.md              출력 리포트 형식
-examples/                            예시 PRD와 리포트 (추가 예정)
+examples/                            예시 PRD와 갭 리포트
+  virtual-institution-inquiry/       가상 기관 조회 PRD 예제 (질문 56건)
 ```
 
 ## 사용법
