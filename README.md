@@ -2,7 +2,7 @@
 
 마스터 PRD를 읽고, 개발설계서를 쓰기 전에 영역별로 부족한 정보를 질문 목록으로 돌려주는 Claude Code 플러그인입니다. 핵심 스킬은 Agent Skills 형식이라 Codex, Gemini CLI, GitHub Copilot, Cursor 같은 다른 AI 클라이언트에도 설치할 수 있습니다.
 
-대상 영역은 UX/디자인, 프론트엔드, 프론트엔드의 백엔드(BFF), 백엔드(코어뱅킹: 계정계와 MSA)입니다.
+대상 영역은 UX/디자인, 채널 프론트엔드(CFE), 채널 백엔드(CBE), 백엔드(코어뱅킹: 계정계와 MSA)입니다.
 
 ## 설치
 
@@ -21,7 +21,7 @@ Claude Code 세션에서:
 
 `skills/prd-review/` 폴더는 여러 AI 클라이언트가 함께 쓰는 [Agent Skills](https://agentskills.io) 형식(`SKILL.md` + 부속 파일)이라 Codex, Gemini CLI, GitHub Copilot, Cursor 등에서도 쓸 수 있습니다. 먼저 차이점을 알아 두세요.
 
-- 영역별 서브에이전트 5개(`agents/`)는 Claude Code 전용입니다. 다른 클라이언트에서는 에이전트 하나가 공통, UX, FE, BFF, 코어뱅킹을 차례로 검토합니다. 리포트 형식은 같고 시간이 더 걸립니다.
+- 영역별 서브에이전트 5개(`agents/`)는 Claude Code 전용입니다. 다른 클라이언트에서는 에이전트 하나가 공통, UX, CFE, CBE, 코어뱅킹을 차례로 검토합니다. 리포트 형식은 같고 시간이 더 걸립니다.
 - 검사 스크립트를 쓰려면 `python3`가 있어야 합니다. 없으면 검사를 건너뛰었다고 알려 줍니다.
 - 폴더 이름은 `prd-review` 그대로 두세요. 몇몇 클라이언트는 폴더 이름과 `SKILL.md`의 `name`이 같아야 읽습니다.
 
@@ -64,7 +64,7 @@ cp -r /tmp/prd-review-agent/skills/prd-review .agents/skills/
 
 "docs/master-prd.md 설계 착수 전에 검토해줘"처럼 말로 요청해도 스킬이 실행됩니다.
 
-1. 공통, UX, FE, BFF, 코어뱅킹 서브에이전트 다섯이 동시에 체크리스트를 판정합니다. 중간 결과는 `docs/.prd-review/master-prd/`에 남습니다.
+1. 공통, UX, CFE, CBE, 코어뱅킹 서브에이전트 다섯이 동시에 체크리스트를 판정합니다. 중간 결과는 `docs/.prd-review/master-prd/`에 남습니다.
 2. 결과를 합치면서 영역 간 중복 질문을 한 곳으로 모으고 우선순위(P0/P1/P2)를 정리합니다.
 3. `docs/master-prd.gap-report.md`를 쓰고, 검사 스크립트로 형식과 건수를 확인합니다.
 4. 답변을 받은 뒤 `/prd-review-agent:prd-review docs/master-prd.md --answers answers.md` 또는 "답변 반영해서 다시 검토해줘"라고 하면 답이 온 항목만 다시 판정합니다.
@@ -74,7 +74,7 @@ cp -r /tmp/prd-review-agent/skills/prd-review .agents/skills/
 PRD는 IT 지식이 없는 현업 부서가 쓴다고 보고 질문을 나눕니다.
 
 - 현업 질문: 범위, 대상 고객, 업무 정책, 고객 화면, 동의, 목표처럼 현업이 정할 것만 묻습니다. 질문마다 쉬운 말로 쓴 선택지와 추천안이 붙고, "모르겠음"을 고르면 설계팀 추천안으로 진행합니다.
-- 설계 위임: API, 인증 토큰, 타임아웃, 트랜잭션, 배치 같은 기술 설계는 현업에게 묻지 않습니다. 리포트의 `설계팀 확인 목록`으로 모아 BFF, 코어뱅킹 설계팀이 공통 API 카탈로그와 공통 SDD를 쓸 때 씁니다.
+- 설계 위임: API, 인증 토큰, 타임아웃, 트랜잭션, 배치 같은 기술 설계는 현업에게 묻지 않습니다. 리포트의 `설계팀 확인 목록`으로 모아 CBE, 코어뱅킹 설계팀이 공통 API 카탈로그와 공통 SDD를 쓸 때 씁니다.
 - 체크리스트의 `질문 대상` 칸(현업/설계)이 이 구분의 기본값입니다.
 - 인터뷰 모드: `/prd-review-agent:prd-review docs/master-prd.md --interview` 또는 "하나씩 물어봐줘"라고 하면 질문을 하나씩 보여주고, 답을 `docs/master-prd.answers.md`에 쌓은 뒤 리포트를 다시 판정합니다.
 
@@ -91,7 +91,7 @@ skills/prd-review/       /prd-review 스킬 (실행 순서와 병합 규칙)
   templates/gap-report.md      리포트 형식
   scripts/validate_report.py   리포트 형식, 전 항목 판정, 요약 건수 검사
 agents/                  영역별 검토 서브에이전트 5개
-  common-reviewer.md  ux-reviewer.md  fe-reviewer.md  bff-reviewer.md  cb-reviewer.md
+  common-reviewer.md  ux-reviewer.md  cfe-reviewer.md  cbe-reviewer.md  cb-reviewer.md
 examples/                골든 샘플 (PRD와 기대 리포트)
   upbit-lounge/                  업비트 라운지 (Confluence MFS PRD, 현업 질문 44건, 설계 위임 21건)
 eval/
