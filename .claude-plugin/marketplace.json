@@ -1,0 +1,14 @@
+{
+  "name": "prd-review-agent",
+  "description": "PRD 보완 질문 에이전트 배포용 마켓플레이스",
+  "owner": {
+    "name": "hermell"
+  },
+  "plugins": [
+    {
+      "name": "prd-review-agent",
+      "source": "./",
+      "description": "마스터 PRD의 설계 착수 갭을 영역별 질문으로 정리한다."
+    }
+  ]
+}

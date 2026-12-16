@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""갭 리포트가 templates/gap-report.md 형식과 규칙을 지키는지 검사한다.
+
+사용법:
+  python3 validate_report.py <리포트.md> [--checklists <체크리스트 폴더>]
+
+오류가 있으면 종료 코드 1, 없으면 0. 경고는 종료 코드에 영향을 주지 않는다.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gap_report import (  # noqa: E402
+    AREAS,
+    REQUIRED_FIELDS,
+    VERDICTS,
+    is_added,
+    load_checklist_ids,
+    parse_report,
+    prefix_of,
+    redirect_target,
+)
+
+DEFAULT_CHECKLISTS = Path(__file__).resolve().parent.parent / "checklists"
+GAP = {"부분", "누락", "추가"}
+
+
+def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[str], dict]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    rep = parse_report(report_path)
+    checklists = load_checklist_ids(checklist_dir)
+
+    # 1. 머리말과 절
+    for key in ("PRD", "검토일", "판정"):
+        if key not in rep.header:
+            errors.append(f"머리말에 '- {key}:' 줄이 없다")
+    for name in ["요약"] + [a[2] for a in AREAS] + ["판정 상세"]:
+        if name not in rep.sections:
+            errors.append(f"'## {name}' 절이 없다")
+
+    # 2. 판정 상세: 체크리스트 전 항목
+    for dup in rep.duplicate_verdicts:
+        errors.append(f"판정 상세에 {dup}가 두 번 있다")
+    for prefix, ids in checklists.items():
+        for item_id in ids:
+            if item_id not in rep.verdicts:
+                errors.append(f"판정 상세에 {item_id}가 없다")
+    for item_id, (verdict, reason) in rep.verdicts.items():
+        if verdict not in VERDICTS:
+            errors.append(f"{item_id}: 판정 '{verdict}'는 {VERDICTS} 중 하나가 아니다")
+            continue
+        if is_added(item_id) != (verdict == "추가"):
+            errors.append(f"{item_id}: '추가' 판정은 <영역>-추가-NN ID에만 쓴다")
+        if not is_added(item_id) and item_id not in checklists[prefix_of(item_id)]:
+            errors.append(f"{item_id}: 체크리스트에 없는 ID다")
+        if not reason:
+            warnings.append(f"{item_id}: 근거 또는 이유가 비어 있다")
+
+    # 3. 질문 블록
+    q_by_id: dict[str, list] = {}
+    section_prefix = {a[2]: a[0] for a in AREAS}
+    for q in rep.questions:
+        q_by_id.setdefault(q.id, []).append(q)
+        where = f"{q.line}행 {q.id}"
+        expected_section = section_prefix.get(q.section)
+        if expected_section is None:
+            errors.append(f"{where}: 질문 블록이 질문 절 밖('{q.section}')에 있다")
+        elif expected_section != prefix_of(q.id):
+            errors.append(f"{where}: '{q.section}' 절에 다른 영역 ID가 있다")
+        for f in REQUIRED_FIELDS:
+            if not q.fields.get(f):
+                errors.append(f"{where}: '- {f}:' 줄이 없거나 비었다")
+        verdict = rep.verdicts.get(q.id, ("", ""))[0]
+        if q.id not in rep.verdicts:
+            errors.append(f"{where}: 판정 상세에 없는 ID의 질문이다")
+        elif verdict not in GAP:
+            errors.append(f"{where}: 판정이 '{verdict}'인데 질문이 있다")
+        ex = q.fields.get("답 예시", "")
+        if ex and "예시" not in ex and "사실 아님" not in ex:
+            warnings.append(f"{where}: 답 예시에 '(형태 예시, 사실 아님)' 표시가 없다")
+        default_p = checklists.get(prefix_of(q.id), {}).get(q.id)
+        if default_p and default_p != q.priority and "우선순위 조정" not in q.fields:
+            warnings.append(f"{where}: 기본 {default_p}에서 {q.priority}로 바꿨는데 '우선순위 조정:' 줄이 없다")
+    for item_id, qs in q_by_id.items():
+        if len(qs) > 1:
+            errors.append(f"{item_id}: 질문 블록이 {len(qs)}개다. 한 ID에 한 블록만 둔다")
+
+    # 4. 부분/누락 항목은 질문이 있거나 다른 질문으로 연결되어야 한다
+    omitted_p2: Counter = Counter()
+    for item_id, (verdict, reason) in rep.verdicts.items():
+        if verdict not in GAP or item_id in q_by_id:
+            continue
+        target = redirect_target(reason)
+        if target:
+            if target not in q_by_id:
+                errors.append(f"{item_id}: '질문은 {target}'라고 했지만 {target} 질문 블록이 없다")
+        elif "P2 생략" in reason:
+            omitted_p2[prefix_of(item_id)] += 1
+        else:
+            errors.append(f"{item_id}: 판정이 '{verdict}'인데 질문 블록도 '질문은 <ID>' 연결도 없다")
+
+    # 5. 요약 표 건수
+    totals = Counter()
+    for prefix, label, title, _ in AREAS:
+        row = rep.summary.get(label)
+        if row is None:
+            errors.append(f"요약 표에 '{label}' 행이 없다")
+            continue
+        base_ids = [i for i in rep.verdicts if prefix_of(i) == prefix and not is_added(i)]
+        actual = Counter(rep.verdicts[i][0] for i in base_ids)
+        qs = [q for q in rep.questions if prefix_of(q.id) == prefix]
+        pc = Counter(q.priority for q in qs)
+        pc["P2"] += omitted_p2[prefix]
+        expect = {"충족": actual["충족"], "부분": actual["부분"], "누락": actual["누락"],
+                  "해당 없음": actual["해당 없음"], "P0": pc["P0"], "P1": pc["P1"], "P2": pc["P2"]}
+        for col, want in expect.items():
+            got = row.get(col)
+            if got is None:
+                errors.append(f"요약 표 {label} '{col}' 칸이 숫자가 아니다")
+            elif got != want:
+                errors.append(f"요약 표 {label} '{col}'={got}, 실제 {want}")
+        if len(qs) > 15 and any(q.priority == "P2" for q in qs):
+            warnings.append(f"{label}: 질문이 15건을 넘는데 P2를 생략하지 않았다")
+        for k in ("P0", "P1", "P2"):
+            totals[k] += pc[k]
+
+    total = sum(totals.values())
+    stated = None
+    for n in rep.notes:
+        m = re.search(r"질문\s*(\d+)건\s*\(P0\s*(\d+),\s*P1\s*(\d+),\s*P2\s*(\d+)\)", n)
+        if m:
+            stated = tuple(int(x) for x in m.groups())
+    if stated is None:
+        warnings.append("요약 아래에 '질문 N건(P0 a, P1 b, P2 c)' 줄이 없다")
+    elif stated != (total, totals["P0"], totals["P1"], totals["P2"]):
+        errors.append(f"요약 문장 {stated}이 실제 (총 {total}, P0 {totals['P0']}, P1 {totals['P1']}, P2 {totals['P2']})와 다르다")
+
+    # 6. 판정 문구
+    verdict_line = rep.header.get("판정", "")
+    if totals["P0"] and "P0 해소 후" not in verdict_line:
+        errors.append(f"P0 질문이 {totals['P0']}건인데 판정이 '{verdict_line}'이다")
+    if not totals["P0"] and verdict_line and "P0 해소 후" in verdict_line:
+        errors.append("P0 질문이 없는데 판정이 'P0 해소 후 착수 가능'이다")
+
+    stats = {"total": total, **totals}
+    return errors, warnings, stats
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("report", type=Path)
+    ap.add_argument("--checklists", type=Path, default=DEFAULT_CHECKLISTS)
+    args = ap.parse_args()
+    if not args.report.is_file():
+        print(f"리포트 파일이 없다: {args.report}", file=sys.stderr)
+        return 2
+    errors, warnings, stats = validate(args.report, args.checklists)
+    print(f"검사 대상: {args.report}")
+    print(f"질문 {stats['total']}건 (P0 {stats['P0']}, P1 {stats['P1']}, P2 {stats['P2']})")
+    for w in warnings:
+        print(f"경고: {w}")
+    for e in errors:
+        print(f"오류: {e}")
+    print("통과" if not errors else f"실패: 오류 {len(errors)}건")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
