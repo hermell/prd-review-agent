@@ -69,6 +69,21 @@ cp -r /tmp/prd-review-agent/skills/prd-review .agents/skills/
 3. `docs/master-prd.gap-report.md`를 쓰고, 검사 스크립트로 형식과 건수를 확인합니다.
 4. 답변을 받은 뒤 `/prd-review-agent:prd-review docs/master-prd.md --answers answers.md` 또는 "답변 반영해서 다시 검토해줘"라고 하면 답이 온 항목만 다시 판정합니다.
 
+### 한 영역만 검토하기 (`--target`)
+
+질문이 너무 많을 때나 영역별 지침(체크리스트, 서브에이전트)을 보강하며 테스트할 때는 영역을 지정합니다.
+
+```
+/prd-review-agent:prd-review docs/master-prd.md --target cb
+```
+
+- 값: `c`(공통), `ux`(UX/디자인), `cfe`(채널 프론트엔드), `cbe`(채널 백엔드), `cb`(코어뱅킹). `--target:cb`, `--target=cb,cbe`도 됩니다.
+- 그 영역 서브에이전트만 실행하고, 리포트는 `docs/master-prd.gap-report.cb.md`에 따로 씁니다. 전체 리포트는 그대로 둡니다.
+- 전체 검토에서는 공통으로 넘기던 질문(예: 영업일, 수수료)도, 공통을 함께 검토하지 않으면 코어뱅킹 질문으로 직접 묻습니다.
+- `--interview`, `--answers`와 같이 쓰면 그 영역 리포트로 인터뷰하고 재검토합니다.
+
+리포트의 질문 제목 끝에는 `(3/24)`처럼 순번과 총 개수가 붙고, 인터뷰 모드는 질문마다 `질문 3/24`를 보여줍니다.
+
 ### 현업 작성자를 위한 질문 방식
 
 PRD는 IT 지식이 없는 현업 부서가 쓴다고 보고 질문을 나눕니다.
@@ -89,7 +104,8 @@ skills/prd-review/       /prd-review 스킬 (실행 순서와 병합 규칙)
   references/review-rules.md   판정, 질문, 우선순위, 중복 규칙 (모든 서브에이전트 공유)
   checklists/            영역별 필수 정보 체크리스트
   templates/gap-report.md      리포트 형식
-  scripts/validate_report.py   리포트 형식, 전 항목 판정, 요약 건수 검사
+  scripts/validate_report.py   리포트 형식, 전 항목 판정, 요약 건수, 질문 순번 검사
+  scripts/number_questions.py  질문 제목 끝에 순번 (n/N) 붙이기
 agents/                  영역별 검토 서브에이전트 5개
   common-reviewer.md  ux-reviewer.md  cfe-reviewer.md  cbe-reviewer.md  cb-reviewer.md
 examples/                골든 샘플 (PRD와 기대 리포트)
@@ -113,6 +129,8 @@ python3 skills/prd-review/scripts/validate_report.py docs/master-prd.gap-report.
 ```
 eval/run_golden.sh
 ```
+
+한 영역만 평가하려면 `EVAL_TARGET=cb eval/run_golden.sh`처럼 영역을 줍니다. 골든 리포트(전체)에서 그 영역 항목만 골라 비교합니다.
 
 기본 통과 기준은 P0 재현율 80%, 갭 일치율 80%입니다. `compare_report.py`의 `--min-p0-recall`, `--min-gap-agreement`로 바꿀 수 있습니다. GitHub Actions에서 돌리려면 저장소 시크릿에 `ANTHROPIC_API_KEY`를 넣고 check 워크플로를 `run_golden`을 켜고 수동 실행합니다.
 

@@ -4,6 +4,8 @@
 사용법:
   python3 validate_report.py <리포트.md> [--checklists <체크리스트 폴더>]
 
+머리말에 '- 대상 영역:' 줄이 있으면(--target 으로 만든 리포트) 그 영역만 검사한다.
+
 오류가 있으면 종료 코드 1, 없으면 0. 경고는 종료 코드에 영향을 주지 않는다.
 """
 
@@ -37,14 +39,20 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
     errors: list[str] = []
     warnings: list[str] = []
     rep = parse_report(report_path)
-    checklists = load_checklist_ids(checklist_dir)
+    try:
+        targets_sel = rep.targets
+    except ValueError as e:
+        errors.append(f"머리말 '- 대상 영역:' 줄: {e}")
+        targets_sel = [a[0] for a in AREAS]
+    areas = [a for a in AREAS if a[0] in targets_sel]
+    checklists = {k: v for k, v in load_checklist_ids(checklist_dir).items() if k in targets_sel}
     targets = load_checklist_targets(checklist_dir)
 
     # 1. 머리말과 절
     for key in ("PRD", "검토일", "판정"):
         if key not in rep.header:
             errors.append(f"머리말에 '- {key}:' 줄이 없다")
-    for name in ["요약"] + [a[2] for a in AREAS] + [DESIGN_SECTION, "판정 상세"]:
+    for name in ["요약"] + [a[2] for a in areas] + [DESIGN_SECTION, "판정 상세"]:
         if name not in rep.sections:
             errors.append(f"'## {name}' 절이 없다")
 
@@ -61,6 +69,9 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
             continue
         if is_added(item_id) != (verdict == "추가"):
             errors.append(f"{item_id}: '추가' 판정은 <영역>-추가-NN ID에만 쓴다")
+        if prefix_of(item_id) not in targets_sel:
+            errors.append(f"{item_id}: 대상 영역이 아닌 항목이 판정 상세에 있다")
+            continue
         if not is_added(item_id) and item_id not in checklists[prefix_of(item_id)]:
             errors.append(f"{item_id}: 체크리스트에 없는 ID다")
         if not reason:
@@ -116,7 +127,9 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
             continue
         target = redirect_target(reason)
         if target:
-            if target not in q_by_id:
+            if prefix_of(target) not in targets_sel:
+                errors.append(f"{item_id}: '질문은 {target}'라고 했지만 {target}는 대상 영역 밖이라 리포트에 질문이 없다. 이 영역에서 직접 묻는다")
+            elif target not in q_by_id:
                 errors.append(f"{item_id}: '질문은 {target}'라고 했지만 {target} 질문 블록이 없다")
         elif "P2 생략" in reason:
             omitted_p2[prefix_of(item_id)] += 1
@@ -125,7 +138,7 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
 
     # 5. 요약 표 건수
     totals = Counter()
-    for prefix, label, title, _ in AREAS:
+    for prefix, label, title, _ in areas:
         row = rep.summary.get(label)
         if row is None:
             errors.append(f"요약 표에 '{label}' 행이 없다")
@@ -166,7 +179,19 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
     if not totals["P0"] and verdict_line and "P0 해소 후" in verdict_line:
         errors.append("P0 질문이 없는데 판정이 'P0 해소 후 착수 가능'이다")
 
-    stats = {"total": total, **totals}
+    # 7. 질문 순번 "(n/N)"
+    seqs = [q.seq for q in rep.questions]
+    if rep.questions and all(s is None for s in seqs):
+        warnings.append("질문 제목에 순번 '(n/N)'이 없다. number_questions.py로 붙인다")
+    elif rep.questions:
+        n_blocks = len(rep.questions)
+        for idx, q in enumerate(rep.questions, 1):
+            if q.seq != (idx, n_blocks):
+                got = f"({q.seq[0]}/{q.seq[1]})" if q.seq else "없음"
+                errors.append(f"{q.line}행 {q.id}: 순번이 {got}인데 ({idx}/{n_blocks})이어야 한다. number_questions.py로 다시 매긴다")
+                break
+
+    stats = {"total": total, **totals, "targets": targets_sel}
     return errors, warnings, stats
 
 
@@ -180,6 +205,8 @@ def main() -> int:
         return 2
     errors, warnings, stats = validate(args.report, args.checklists)
     print(f"검사 대상: {args.report}")
+    if len(stats["targets"]) < len(AREAS):
+        print(f"대상 영역: {', '.join(stats['targets'])}")
     print(f"질문 {stats['total']}건 (P0 {stats['P0']}, P1 {stats['P1']}, P2 {stats['P2']})")
     for w in warnings:
         print(f"경고: {w}")
