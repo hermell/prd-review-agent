@@ -2,7 +2,10 @@
 """에이전트가 만든 갭 리포트를 골든 리포트와 비교한다.
 
 사용법:
-  python3 eval/compare_report.py <골든.md> <후보.md> [--min-p0-recall 0.8] [--min-gap-agreement 0.8] [--json 결과.json]
+  python3 eval/compare_report.py <골든.md> <후보.md> [--target cb] [--min-p0-recall 0.8] [--min-gap-agreement 0.8] [--json 결과.json]
+
+후보가 --target 으로 만든 리포트면(머리말 '- 대상 영역:') 그 영역만 비교한다. --target 으로 직접 줄 수도 있다.
+골든은 전체 리포트를 그대로 쓴다.
 
 지표:
   - 판정 일치율: 체크리스트 기본 항목의 판정(충족/부분/누락/설계 위임/해당 없음)이 같은 비율
@@ -21,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "skills" / "prd-review" / "scripts"))
-from gap_report import AREAS, is_added, parse_report, prefix_of, redirect_target  # noqa: E402
+from gap_report import AREAS, is_added, parse_report, parse_targets, prefix_of, redirect_target  # noqa: E402
 
 GAP = {"부분", "누락"}
 
@@ -44,14 +47,18 @@ def fmt(x: float | None) -> str:
     return "-" if x is None else f"{x * 100:.0f}%"
 
 
-def compare(golden_path: Path, cand_path: Path) -> dict:
+def compare(golden_path: Path, cand_path: Path, target: str | None = None) -> dict:
     g, c = parse_report(golden_path), parse_report(cand_path)
-    base = [i for i in g.verdicts if not is_added(i)]
-    g_asked, c_asked = asked(g), asked(c)
+    targets = parse_targets(target) if target else c.targets
+    base = [i for i in g.verdicts if not is_added(i) and prefix_of(i) in targets]
+    g_asked = {i: p for i, p in asked(g).items() if prefix_of(i) in targets}
+    c_asked = {i: p for i, p in asked(c).items() if prefix_of(i) in targets}
 
     per_area = {}
     mismatches = []
     for prefix, label, _, _ in AREAS:
+        if prefix not in targets:
+            continue
         ids = [i for i in base if prefix_of(i) == prefix]
         same = sum(1 for i in ids if c.verdicts.get(i, ("",))[0] == g.verdicts[i][0])
         gap_same = sum(1 for i in ids if (c.verdicts.get(i, ("",))[0] in GAP) == (g.verdicts[i][0] in GAP))
@@ -76,12 +83,15 @@ def compare(golden_path: Path, cand_path: Path) -> dict:
     same_all = sum(1 for i in base if c.verdicts.get(i, ("",))[0] == g.verdicts[i][0])
     gap_all = sum(1 for i in base if (c.verdicts.get(i, ("",))[0] in GAP) == (g.verdicts[i][0] in GAP))
 
+    gq = [q for q in g.questions if prefix_of(q.id) in targets]
+    cq = [q for q in c.questions if prefix_of(q.id) in targets]
     return {
         "golden": str(golden_path),
+        "targets": targets,
         "candidate": str(cand_path),
         "counts": {
-            "golden": {"total": len(g.questions), **{p: sum(1 for q in g.questions if q.priority == p) for p in ("P0", "P1", "P2")}},
-            "candidate": {"total": len(c.questions), **{p: sum(1 for q in c.questions if q.priority == p) for p in ("P0", "P1", "P2")}},
+            "golden": {"total": len(gq), **{p: sum(1 for q in gq if q.priority == p) for p in ("P0", "P1", "P2")}},
+            "candidate": {"total": len(cq), **{p: sum(1 for q in cq if q.priority == p) for p in ("P0", "P1", "P2")}},
         },
         "verdict_agreement": ratio(same_all, len(base)),
         "gap_agreement": ratio(gap_all, len(base)),
@@ -94,8 +104,8 @@ def compare(golden_path: Path, cand_path: Path) -> dict:
         "per_area": per_area,
         "verdict_mismatches": mismatches,
         "added": {
-            "golden": [f"{q.id} {q.title}" for q in g.questions if is_added(q.id)],
-            "candidate": [f"{q.id} {q.title}" for q in c.questions if is_added(q.id)],
+            "golden": [f"{q.id} {q.title}" for q in gq if is_added(q.id)],
+            "candidate": [f"{q.id} {q.title}" for q in cq if is_added(q.id)],
         },
     }
 
@@ -103,6 +113,8 @@ def compare(golden_path: Path, cand_path: Path) -> dict:
 def print_markdown(r: dict) -> None:
     gc, cc = r["counts"]["golden"], r["counts"]["candidate"]
     print(f"## 골든 비교: {r['candidate']}\n")
+    if len(r["targets"]) < len(AREAS):
+        print(f"대상 영역: {', '.join(r['targets'])} (골든은 이 영역 질문만 센다. 골든에서 다른 영역으로 넘긴 질문도 이 영역 항목으로 본다)\n")
     print("| 지표 | 값 |\n| --- | --- |")
     print(f"| 질문 수 (골든 → 후보) | {gc['total']} (P0 {gc['P0']}, P1 {gc['P1']}, P2 {gc['P2']}) → {cc['total']} (P0 {cc['P0']}, P1 {cc['P1']}, P2 {cc['P2']}) |")
     print(f"| 판정 일치율 | {fmt(r['verdict_agreement'])} |")
@@ -131,9 +143,10 @@ def main() -> int:
     ap.add_argument("candidate", type=Path)
     ap.add_argument("--min-p0-recall", type=float, default=0.8)
     ap.add_argument("--min-gap-agreement", type=float, default=0.8)
+    ap.add_argument("--target", help="비교할 영역 (예: cb, 'cb,cbe'). 없으면 후보 머리말의 '대상 영역'")
     ap.add_argument("--json", type=Path)
     args = ap.parse_args()
-    r = compare(args.golden, args.candidate)
+    r = compare(args.golden, args.candidate, args.target)
     print_markdown(r)
     if args.json:
         args.json.write_text(json.dumps(r, ensure_ascii=False, indent=2), encoding="utf-8")

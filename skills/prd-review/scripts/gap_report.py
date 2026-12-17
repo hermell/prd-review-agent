@@ -22,6 +22,17 @@ DESIGN_SECTION = "설계팀 확인 목록"
 
 ID_RE = r"(?:C|UX|CFE|CBE|CB)-(?:\d{2}|추가-\d{2})"
 QUESTION_HEAD = re.compile(rf"^###\s+\[(P[0-2])\]\s+({ID_RE})\s*(.*)$")
+# 질문 제목 끝의 순번 "(3/24)"
+QUESTION_SEQ = re.compile(r"\s*\((\d+)/(\d+)\)\s*$")
+
+# --target 값으로 받는 영역 이름 -> ID 접두어
+TARGET_ALIASES = {
+    "c": "C", "common": "C", "공통": "C",
+    "ux": "UX", "design": "UX", "디자인": "UX",
+    "cfe": "CFE", "fe": "CFE", "프론트": "CFE", "프론트엔드": "CFE",
+    "cbe": "CBE", "bff": "CBE", "채널백엔드": "CBE",
+    "cb": "CB", "core": "CB", "코어뱅킹": "CB", "코어": "CB",
+}
 TABLE_ROW = re.compile(r"^\|(.+)\|\s*$")
 
 
@@ -33,6 +44,26 @@ def is_added(item_id: str) -> bool:
     return "-추가-" in item_id
 
 
+def parse_targets(text: str | None) -> list[str]:
+    """'cb', 'CB, CBE', '코어뱅킹(CB)', '전체' 같은 값을 AREAS 순서의 접두어 목록으로 바꾼다.
+
+    비었거나 '전체'면 모든 영역. 모르는 이름이 있으면 ValueError.
+    """
+    if not text or text.strip() in ("전체", "all", "ALL"):
+        return list(PREFIXES)
+    found: set[str] = set()
+    # '채널 프론트엔드(CFE)'처럼 띄어 쓴 이름은 괄호 안 접두어만 남긴다
+    text = re.sub(r"[^,/·()]*\(([A-Za-z]+)\)", r" \1 ", text)
+    for token in re.split(r"[,\s/·]+", text.strip()):
+        if not token:
+            continue
+        key = token.lower()
+        if key not in TARGET_ALIASES:
+            raise ValueError(f"알 수 없는 영역 '{token}'. 쓸 수 있는 값: c, ux, cfe, cbe, cb")
+        found.add(TARGET_ALIASES[key])
+    return [p for p in PREFIXES if p in found]
+
+
 @dataclass
 class Question:
     priority: str
@@ -41,6 +72,7 @@ class Question:
     section: str
     fields: dict[str, str] = field(default_factory=dict)
     line: int = 0
+    seq: tuple[int, int] | None = None  # 제목 끝 "(n/N)"
 
 
 @dataclass
@@ -55,6 +87,11 @@ class Report:
     duplicate_verdicts: list[str] = field(default_factory=list)
     design_items: dict[str, list[str]] = field(default_factory=dict)
     sections: list[str] = field(default_factory=list)
+
+    @property
+    def targets(self) -> list[str]:
+        """머리말 '- 대상 영역:' 줄의 영역. 줄이 없으면 전체."""
+        return parse_targets(self.header.get("대상 영역"))
 
 
 def split_row(line: str) -> list[str] | None:
@@ -101,13 +138,18 @@ def parse_report(path: Path) -> Report:
             current = None
             continue
         if not section:
-            m = re.match(r"^-\s*(PRD|검토일|판정):\s*(.+)$", line)
+            m = re.match(r"^-\s*(PRD|검토일|판정|대상 영역):\s*(.+)$", line)
             if m:
                 rep.header[m.group(1)] = m.group(2).strip()
             continue
         m = QUESTION_HEAD.match(line)
         if m:
-            current = Question(m.group(1), m.group(2), m.group(3).strip(), section, line=i)
+            title, seq = m.group(3).strip(), None
+            sm = QUESTION_SEQ.search(title)
+            if sm:
+                seq = (int(sm.group(1)), int(sm.group(2)))
+                title = title[: sm.start()].strip()
+            current = Question(m.group(1), m.group(2), title, section, line=i, seq=seq)
             rep.questions.append(current)
             continue
         if line.startswith("### "):

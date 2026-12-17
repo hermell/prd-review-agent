@@ -28,11 +28,15 @@ jobs:
         run: |
           for r in examples/*/*.gap-report.md; do
             python3 skills/prd-review/scripts/validate_report.py "$r"
+            python3 skills/prd-review/scripts/number_questions.py "$r" --check
           done
       - name: 비교 스크립트 자체 점검 (골든 대 골든은 100%)
         run: |
           for r in examples/*/*.gap-report.md; do
             python3 eval/compare_report.py "$r" "$r" --min-p0-recall 1 --min-gap-agreement 1
+            for t in c ux cfe cbe cb; do
+              python3 eval/compare_report.py "$r" "$r" --target "$t" --min-p0-recall 1 --min-gap-agreement 1 > /dev/null
+            done
           done
 
   golden:
