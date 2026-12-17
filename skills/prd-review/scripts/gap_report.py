@@ -52,11 +52,12 @@ def parse_targets(text: str | None) -> list[str]:
     if not text or text.strip() in ("전체", "all", "ALL"):
         return list(PREFIXES)
     found: set[str] = set()
+    # '채널 프론트엔드(CFE)'처럼 띄어 쓴 이름은 괄호 안 접두어만 남긴다
+    text = re.sub(r"[^,/·()]*\(([A-Za-z]+)\)", r" \1 ", text)
     for token in re.split(r"[,\s/·]+", text.strip()):
         if not token:
             continue
-        m = re.search(r"\(([A-Za-z]+)\)", token)  # '코어뱅킹(CB)' 형식
-        key = (m.group(1) if m else token).lower()
+        key = token.lower()
         if key not in TARGET_ALIASES:
             raise ValueError(f"알 수 없는 영역 '{token}'. 쓸 수 있는 값: c, ux, cfe, cbe, cb")
         found.add(TARGET_ALIASES[key])

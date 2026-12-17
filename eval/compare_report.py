@@ -52,7 +52,7 @@ def compare(golden_path: Path, cand_path: Path, target: str | None = None) -> di
     targets = parse_targets(target) if target else c.targets
     base = [i for i in g.verdicts if not is_added(i) and prefix_of(i) in targets]
     g_asked = {i: p for i, p in asked(g).items() if prefix_of(i) in targets}
-    c_asked = asked(c)
+    c_asked = {i: p for i, p in asked(c).items() if prefix_of(i) in targets}
 
     per_area = {}
     mismatches = []
@@ -84,13 +84,14 @@ def compare(golden_path: Path, cand_path: Path, target: str | None = None) -> di
     gap_all = sum(1 for i in base if (c.verdicts.get(i, ("",))[0] in GAP) == (g.verdicts[i][0] in GAP))
 
     gq = [q for q in g.questions if prefix_of(q.id) in targets]
+    cq = [q for q in c.questions if prefix_of(q.id) in targets]
     return {
         "golden": str(golden_path),
         "targets": targets,
         "candidate": str(cand_path),
         "counts": {
             "golden": {"total": len(gq), **{p: sum(1 for q in gq if q.priority == p) for p in ("P0", "P1", "P2")}},
-            "candidate": {"total": len(c.questions), **{p: sum(1 for q in c.questions if q.priority == p) for p in ("P0", "P1", "P2")}},
+            "candidate": {"total": len(cq), **{p: sum(1 for q in cq if q.priority == p) for p in ("P0", "P1", "P2")}},
         },
         "verdict_agreement": ratio(same_all, len(base)),
         "gap_agreement": ratio(gap_all, len(base)),
@@ -104,7 +105,7 @@ def compare(golden_path: Path, cand_path: Path, target: str | None = None) -> di
         "verdict_mismatches": mismatches,
         "added": {
             "golden": [f"{q.id} {q.title}" for q in gq if is_added(q.id)],
-            "candidate": [f"{q.id} {q.title}" for q in c.questions if is_added(q.id)],
+            "candidate": [f"{q.id} {q.title}" for q in cq if is_added(q.id)],
         },
     }
 
