@@ -93,6 +93,8 @@ PRD는 IT 지식이 없는 현업 부서가 쓴다고 보고 질문을 나눕니
 - 체크리스트의 `질문 대상` 칸(현업/설계)이 이 구분의 기본값입니다.
 - CBE는 업무 자체 처리, 데이터 관리, 통합관리자, 기존 전문·공통 기능 재사용, 업무 완료 기준을 포함해 17개 항목을 검토합니다. 17개 질문을 반드시 하는 것이 아니라 확인된 내용은 생략하고 기술 판단은 설계팀에 인계합니다.
 - 관련 PRD, 운영 가이드, 제휴사 연계 설계서·API 명세가 있다면 요청에 열람 허용 파일 경로를 함께 지정할 수 있습니다. CBE는 제공된 근거를 먼저 대조하고 자료가 부족하면 확보 가능 여부만 현업에 묻습니다.
+- CBE는 PRD와 참고자료를 먼저 검토한 뒤 관련 [업무 인터뷰 Knowledge](skills/prd-review/references/cbe-interview-knowledge.md)만 참조합니다. 12개 패턴은 질문 후보이며 특정 기관의 정책이 아닙니다. 기존 조건으로 답할 수 없는 독립적인 업무 누락·모순과 인터뷰 중 발견한 후속 결정도 기존 추가 질문 규칙에 따라 묻습니다. CBE Knowledge가 없으면 체크리스트로 계속 진행합니다.
+- CBE만 테스트하려면 `--target cbe --interview`를 사용하세요. 이전 보고서로 인터뷰가 재개될 수 있으므로 버전 비교에는 서로 다른 사본 폴더의 신규 입력을 사용합니다.
 - 인터뷰 모드: `/prd-review-agent:prd-review docs/master-prd.md --interview` 또는 "하나씩 물어봐줘"라고 하면 질문을 하나씩 보여주고, 답을 `docs/master-prd.answers.md`에 쌓은 뒤 리포트를 다시 판정합니다.
 
 ## 구성
@@ -104,6 +106,7 @@ PRD는 IT 지식이 없는 현업 부서가 쓴다고 보고 질문을 나눕니
 skills/prd-review/       /prd-review 스킬 (실행 순서와 병합 규칙)
   SKILL.md
   references/review-rules.md   판정, 질문, 우선순위, 중복 규칙 (모든 서브에이전트 공유)
+  references/cbe-interview-knowledge.md  CBE 조건부 업무 질문 패턴 (선택 참조)
   checklists/            영역별 필수 정보 체크리스트
   templates/gap-report.md      리포트 형식
   scripts/validate_report.py   리포트 형식, 전 항목 판정, 요약 건수, 질문 순번 검사
