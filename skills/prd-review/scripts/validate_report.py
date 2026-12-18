@@ -116,6 +116,16 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
         default_p = checklists.get(prefix_of(q.id), {}).get(q.id)
         if default_p and default_p != q.priority and "우선순위 조정" not in q.fields:
             warnings.append(f"{where}: 기본 {default_p}에서 {q.priority}로 바꿨는데 '우선순위 조정:' 줄이 없다")
+    # CBE 영역 내부 우선순위 확인. 선행 결정이 명시된 질문은 예외로 둔다.
+    cbe_questions = [q for q in rep.questions if prefix_of(q.id) == "CBE"]
+    worst_seen = -1
+    for q in cbe_questions:
+        rank = {"P0": 0, "P1": 1, "P2": 2}.get(q.priority)
+        if rank is None:
+            continue
+        if rank < worst_seen and not q.fields.get("순서 예외"):
+            warnings.append(f"{q.line}행 {q.id}: CBE 질문 우선순위 순서 확인 필요 (선행 결정 예외는 '순서 예외:'에 ID와 이유 기록)")
+        worst_seen = max(worst_seen, rank)
     for item_id, qs in q_by_id.items():
         if len(qs) > 1:
             errors.append(f"{item_id}: 질문 블록이 {len(qs)}개다. 한 ID에 한 블록만 둔다")
