@@ -1,0 +1,60 @@
+COMPOUND-X/initial.md validate_report.py: exit=0 검사 대상: cbe-reviewer-v01/eval-run-20261218/COMPOUND-X/initial.md
+대상 영역: CBE
+질문 8건 (P0 6, P1 2, P2 0)
+통과 
+COMPOUND-X/initial.md number_questions.py: exit=0 순번 맞음 
+COMPOUND-X/master-prd.gap-report.cbe.md validate_report.py: exit=0 검사 대상: cbe-reviewer-v01/eval-run-20261218/COMPOUND-X/master-prd.gap-report.cbe.md
+대상 영역: CBE
+질문 6건 (P0 4, P1 2, P2 0)
+통과 
+COMPOUND-X/master-prd.gap-report.cbe.md number_questions.py: exit=0 순번 맞음 
+COMPOUND-Y/initial.md validate_report.py: exit=0 검사 대상: cbe-reviewer-v01/eval-run-20261218/COMPOUND-Y/initial.md
+대상 영역: CBE
+질문 6건 (P0 5, P1 1, P2 0)
+통과 
+COMPOUND-Y/initial.md number_questions.py: exit=0 순번 맞음 
+COMPOUND-Y/master-prd.gap-report.cbe.md validate_report.py: exit=0 검사 대상: cbe-reviewer-v01/eval-run-20261218/COMPOUND-Y/master-prd.gap-report.cbe.md
+대상 영역: CBE
+질문 6건 (P0 2, P1 4, P2 0)
+통과 
+COMPOUND-Y/master-prd.gap-report.cbe.md number_questions.py: exit=0 순번 맞음 
+READ-X/initial.md validate_report.py: exit=0 검사 대상: cbe-reviewer-v01/eval-run-20261218/READ-X/initial.md
+대상 영역: CBE
+질문 2건 (P0 0, P1 2, P2 0)
+통과 
+READ-X/initial.md number_questions.py: exit=0 순번 맞음 
+READ-X/master-prd.gap-report.cbe.md validate_report.py: exit=0 검사 대상: cbe-reviewer-v01/eval-run-20261218/READ-X/master-prd.gap-report.cbe.md
+대상 영역: CBE
+질문 0건 (P0 0, P1 0, P2 0)
+통과 
+READ-X/master-prd.gap-report.cbe.md number_questions.py: exit=0 순번 맞음 
+READ-Y/initial.md validate_report.py: exit=0 검사 대상: cbe-reviewer-v01/eval-run-20261218/READ-Y/initial.md
+대상 영역: CBE
+질문 2건 (P0 0, P1 2, P2 0)
+통과 
+READ-Y/initial.md number_questions.py: exit=0 순번 맞음 
+READ-Y/master-prd.gap-report.cbe.md validate_report.py: exit=0 검사 대상: cbe-reviewer-v01/eval-run-20261218/READ-Y/master-prd.gap-report.cbe.md
+대상 영역: CBE
+질문 0건 (P0 0, P1 0, P2 0)
+통과 
+READ-Y/master-prd.gap-report.cbe.md number_questions.py: exit=0 순번 맞음 
+WRITE-X/initial.md validate_report.py: exit=0 검사 대상: cbe-reviewer-v01/eval-run-20261218/WRITE-X/initial.md
+대상 영역: CBE
+질문 9건 (P0 4, P1 4, P2 1)
+통과 
+WRITE-X/initial.md number_questions.py: exit=0 순번 맞음 
+WRITE-X/master-prd.gap-report.cbe.md validate_report.py: exit=0 검사 대상: cbe-reviewer-v01/eval-run-20261218/WRITE-X/master-prd.gap-report.cbe.md
+대상 영역: CBE
+질문 6건 (P0 1, P1 4, P2 1)
+통과 
+WRITE-X/master-prd.gap-report.cbe.md number_questions.py: exit=0 순번 맞음 
+WRITE-Y/initial.md validate_report.py: exit=0 검사 대상: cbe-reviewer-v01/eval-run-20261218/WRITE-Y/initial.md
+대상 영역: CBE
+질문 9건 (P0 5, P1 3, P2 1)
+통과 
+WRITE-Y/initial.md number_questions.py: exit=0 순번 맞음 
+WRITE-Y/master-prd.gap-report.cbe.md validate_report.py: exit=0 검사 대상: cbe-reviewer-v01/eval-run-20261218/WRITE-Y/master-prd.gap-report.cbe.md
+대상 영역: CBE
+질문 7건 (P0 3, P1 3, P2 1)
+통과 
+WRITE-Y/master-prd.gap-report.cbe.md number_questions.py: exit=0 순번 맞음 
