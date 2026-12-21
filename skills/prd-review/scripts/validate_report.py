@@ -15,11 +15,13 @@ import argparse
 import re
 import sys
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gap_report import (  # noqa: E402
     AREAS,
+    ID_RE,
     REQUIRED_FIELDS,
     DESIGN_SECTION,
     VERDICTS,
@@ -56,6 +58,24 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
         if name not in rep.sections:
             errors.append(f"'## {name}' 절이 없다")
 
+    review_date = rep.header.get("검토일", "")
+    if review_date:
+        try:
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", review_date):
+                raise ValueError
+            date.fromisoformat(review_date)
+        except ValueError:
+            errors.append("검토일은 실제 날짜 YYYY-MM-DD 형식이어야 한다")
+    for line in rep.malformed_questions:
+        errors.append(f"{line}행: 질문 제목의 우선순위 또는 ID 형식이 잘못됐다")
+    for line in rep.malformed_rows:
+        errors.append(f"{line}행: 판정/설계팀 확인 표의 ID 형식이 잘못됐다")
+    for label in rep.duplicate_summary:
+        errors.append(f"요약 표에 '{label}' 행이 중복된다")
+    for prefix, label, title, _ in AREAS:
+        if prefix not in targets_sel and (label in rep.summary or title in rep.sections):
+            errors.append(f"{label}: 대상 영역 밖 요약 행 또는 질문 절이 있다")
+
     # 2. 판정 상세: 체크리스트 전 항목
     for dup in rep.duplicate_verdicts:
         errors.append(f"판정 상세에 {dup}가 두 번 있다")
@@ -75,7 +95,7 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
         if not is_added(item_id) and item_id not in checklists[prefix_of(item_id)]:
             errors.append(f"{item_id}: 체크리스트에 없는 ID다")
         if not reason:
-            warnings.append(f"{item_id}: 근거 또는 이유가 비어 있다")
+            errors.append(f"{item_id}: 근거 또는 이유가 비어 있다")
         if verdict == "설계 위임":
             if is_added(item_id):
                 errors.append(f"{item_id}: '추가' 항목은 설계 위임으로 판정하지 않는다")
@@ -110,22 +130,33 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
             errors.append(f"{where}: 판정이 '{verdict}'인데 질문이 있다")
         choices = q.fields.get("선택지", "")
         if choices and "모르겠음" not in choices:
-            warnings.append(f"{where}: 선택지에 '모르겠음(설계팀 추천안으로 진행)'이 없다")
+            warnings.append(f"{where}: 선택지에 '모르겠음'이 없다")
         if choices and len(re.findall(r"[①②③④⑤]", choices)) < 2:
             warnings.append(f"{where}: 선택지가 2개보다 적다")
+        if prefix_of(q.id) == "CBE" and "담당자 확인 필요" in q.fields.get("추천", "") and re.search(r"모르겠음[^①②③④⑤]*추천안", choices):
+            warnings.append(f"{where}: 추천 근거가 부족한 경우 모르겠음은 담당자 확인 필요로 표시한다")
+        if not q.title:
+            errors.append(f"{where}: 질문 제목이 비었다")
         default_p = checklists.get(prefix_of(q.id), {}).get(q.id)
         if default_p and default_p != q.priority and "우선순위 조정" not in q.fields:
             warnings.append(f"{where}: 기본 {default_p}에서 {q.priority}로 바꿨는데 '우선순위 조정:' 줄이 없다")
-    # CBE 영역 내부 우선순위 확인. 선행 결정이 명시된 질문은 예외로 둔다.
+    # 낮은 우선순위의 선행 질문이 실제 뒤의 상위 질문을 가리키는 경우만 예외.
     cbe_questions = [q for q in rep.questions if prefix_of(q.id) == "CBE"]
-    worst_seen = -1
-    for q in cbe_questions:
-        rank = {"P0": 0, "P1": 1, "P2": 2}.get(q.priority)
-        if rank is None:
-            continue
-        if rank < worst_seen and not q.fields.get("순서 예외"):
-            warnings.append(f"{q.line}행 {q.id}: CBE 질문 우선순위 순서 확인 필요 (선행 결정 예외는 '순서 예외:'에 ID와 이유 기록)")
-        worst_seen = max(worst_seen, rank)
+    ranks = {"P0": 0, "P1": 1, "P2": 2}
+    for i, q in enumerate(cbe_questions):
+        later_higher = {later.id for later in cbe_questions[i + 1:]
+                        if ranks[later.priority] < ranks[q.priority]}
+        exception = q.fields.get("순서 예외", "")
+        justified = set()
+        if exception:
+            m = re.fullmatch(rf"({ID_RE}(?:\s*,\s*{ID_RE})*)\s+—\s+(.+)", exception)
+            if m:
+                justified = {v.strip() for v in m.group(1).split(",")}
+            if not m or not justified <= later_higher or m.group(2).strip() in {"없음", "미정", "N/A", "-"}:
+                errors.append(f"{q.line}행 {q.id}: 순서 예외는 뒤에 올 상위 우선순위 질문 ID와 선행 이유를 적는다")
+                justified = set()
+        if later_higher - justified:
+            warnings.append(f"{q.line}행 {q.id}: CBE 질문 우선순위 순서 확인 필요 (뒤의 {', '.join(sorted(later_higher - justified))}; 선행 결정 예외가 없으면 재정렬)")
     for item_id, qs in q_by_id.items():
         if len(qs) > 1:
             errors.append(f"{item_id}: 질문 블록이 {len(qs)}개다. 한 ID에 한 블록만 둔다")
@@ -142,7 +173,15 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
             elif target not in q_by_id:
                 errors.append(f"{item_id}: '질문은 {target}'라고 했지만 {target} 질문 블록이 없다")
         elif "P2 생략" in reason:
-            omitted_p2[prefix_of(item_id)] += 1
+            prefix = prefix_of(item_id)
+            default_p = checklists.get(prefix, {}).get(item_id)
+            if default_p != "P2":
+                pattern = (rf"우선순위 조정:\s*{default_p}\s*→\s*P2\s*—\s*([^;]+);\s*P2 생략"
+                           if default_p else r"우선순위:\s*P2\s*—\s*([^;]+);\s*P2 생략")
+                adjustment = re.search(pattern, reason)
+                if not adjustment or adjustment.group(1).strip() in {"", "없음", "미정", "-"}:
+                    errors.append(f"{item_id}: P2 생략 근거가 없다 (기본 {default_p or '추가'}); 우선순위와 이유를 명시한다")
+            omitted_p2[prefix] += 1
         else:
             errors.append(f"{item_id}: 판정이 '{verdict}'인데 질문 블록도 '질문은 <ID>' 연결도 없다")
 
@@ -166,7 +205,9 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
                 errors.append(f"요약 표 {label} '{col}' 칸이 숫자가 아니다")
             elif got != want:
                 errors.append(f"요약 표 {label} '{col}'={got}, 실제 {want}")
-        if len(qs) > 15 and any(q.priority == "P2" for q in qs):
+        if omitted_p2[prefix] and len(qs) + omitted_p2[prefix] <= 15:
+            errors.append(f"{label}: 15건 이하인데 P2를 생략했다")
+        if len(qs) + omitted_p2[prefix] > 15 and any(q.priority == "P2" for q in qs):
             warnings.append(f"{label}: 질문이 15건을 넘는데 P2를 생략하지 않았다")
         for k in ("P0", "P1", "P2"):
             totals[k] += pc[k]
@@ -184,10 +225,9 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
 
     # 6. 판정 문구
     verdict_line = rep.header.get("판정", "")
-    if totals["P0"] and "P0 해소 후" not in verdict_line:
-        errors.append(f"P0 질문이 {totals['P0']}건인데 판정이 '{verdict_line}'이다")
-    if not totals["P0"] and verdict_line and "P0 해소 후" in verdict_line:
-        errors.append("P0 질문이 없는데 판정이 'P0 해소 후 착수 가능'이다")
+    expected_verdict = "P0 해소 후 착수 가능" if totals["P0"] else "설계 착수 가능"
+    if verdict_line != expected_verdict:
+        errors.append(f"P0 질문 {totals['P0']}건: 판정은 '{expected_verdict}'이어야 한다 (현재 '{verdict_line}')")
 
     # 7. 질문 순번 "(n/N)"
     seqs = [q.seq for q in rep.questions]
