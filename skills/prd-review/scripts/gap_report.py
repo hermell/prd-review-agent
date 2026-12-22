@@ -21,7 +21,7 @@ REQUIRED_FIELDS = ["질문", "선택지", "추천", "왜 필요한가", "PRD 근
 DESIGN_SECTION = "설계팀 확인 목록"
 
 ID_RE = r"(?:C|UX|CFE|CBE|CB)-(?:\d{2}|추가-\d{2})"
-QUESTION_HEAD = re.compile(rf"^###\s+\[(P[0-2])\]\s+({ID_RE})\s*(.*)$")
+QUESTION_HEAD = re.compile(rf"^###\s+\[(P[0-2])\]\s+({ID_RE})(?:\s+(.*))?$")
 # 질문 제목 끝의 순번 "(3/24)"
 QUESTION_SEQ = re.compile(r"\s*\((\d+)/(\d+)\)\s*$")
 
@@ -85,6 +85,9 @@ class Report:
     questions: list[Question] = field(default_factory=list)
     verdicts: dict[str, tuple[str, str]] = field(default_factory=dict)
     duplicate_verdicts: list[str] = field(default_factory=list)
+    malformed_questions: list[int] = field(default_factory=list)
+    malformed_rows: list[int] = field(default_factory=list)
+    duplicate_summary: list[str] = field(default_factory=list)
     design_items: dict[str, list[str]] = field(default_factory=dict)
     sections: list[str] = field(default_factory=list)
 
@@ -144,7 +147,7 @@ def parse_report(path: Path) -> Report:
             continue
         m = QUESTION_HEAD.match(line)
         if m:
-            title, seq = m.group(3).strip(), None
+            title, seq = (m.group(3) or "").strip(), None
             sm = QUESTION_SEQ.search(title)
             if sm:
                 seq = (int(sm.group(1)), int(sm.group(2)))
@@ -153,6 +156,8 @@ def parse_report(path: Path) -> Report:
             rep.questions.append(current)
             continue
         if line.startswith("### "):
+            if section in [a[2] for a in AREAS] or re.match(r"^###\s+\[P", line):
+                rep.malformed_questions.append(i)
             current = None
             continue
         if current is not None:
@@ -165,6 +170,8 @@ def parse_report(path: Path) -> Report:
             if cells:
                 label = cells[0]
                 if label in [a[1] for a in AREAS]:
+                    if label in rep.summary_raw:
+                        rep.duplicate_summary.append(label)
                     rep.summary_raw[label] = cells[1:]
                     vals: dict[str, int | None] = {}
                     for col, v in zip(SUMMARY_COLS, cells[1:]):
@@ -178,9 +185,11 @@ def parse_report(path: Path) -> Report:
             if cells[0] in rep.verdicts:
                 rep.duplicate_verdicts.append(cells[0])
             rep.verdicts[cells[0]] = (cells[1] if len(cells) > 1 else "", cells[2] if len(cells) > 2 else "")
+        elif section in (DESIGN_SECTION, "판정 상세") and cells and cells[0] != "ID" and not re.fullmatch(r"[:\- ]+", cells[0]):
+            rep.malformed_rows.append(i)
     return rep
 
 
 def redirect_target(reason: str) -> str | None:
-    m = re.search(rf"질문은\s+({ID_RE})", reason)
+    m = re.search(rf"질문은\s+({ID_RE})(?![\w-])", reason)
     return m.group(1) if m else None
