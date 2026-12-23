@@ -172,10 +172,10 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/prd_flow.py" enhance "<PRD>"
 ```
 
 2. `ANSWERS`의 유효한 답변과 가정을 관련 PRD 문장 아래에 `보강` 줄로 넣는다. 파일을 통째로 다시 쓰지 말고 Edit로 줄만 더한다. 끝의 `보강 목록` 표를 채운다.
-3. 검사한다. 오류가 나오면 고치고, 세 번 고쳐도 남으면 그대로 알린다.
+3. 검사한다. 오류가 나오면 고치고, 세 번 고쳐도 남으면 그대로 알린다. `--generated`는 이번에 직접 만든 파일에만 쓴다. 사용자가 고친 보강본을 검사할 때는 빼야 다음에 덮어쓰지 않는다.
 
 ```
-python3 "${CLAUDE_SKILL_DIR}/scripts/prd_flow.py" check "<PRD>" "<ENHANCED>"
+python3 "${CLAUDE_SKILL_DIR}/scripts/prd_flow.py" check "<PRD>" "<ENHANCED>" --generated
 ```
 
 4. 보강본 경로와 답변, 가정, 후속 확인 건수를 알린다. 가정은 승인된 내용이 아니라고 함께 알린다. Python이 없으면 원문을 직접 복사해 같은 형식으로 만들고 검사를 건너뛰었다고 알린다. Confluence 같은 외부 원본은 사용자가 요청할 때만 고친다.

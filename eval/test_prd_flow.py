@@ -108,11 +108,32 @@ class PrdFlowTest(unittest.TestCase):
         self.write_answers(block("A-01"))
         out = self.make()
         self.assertEqual(pf.check(self.prd, out), [])
+        pf.mark_generated(self.prd, out)
         self.assertEqual(pf.enhance(self.prd), out)  # 손대지 않은 것은 같은 이름으로 다시 만든다
         out.write_text("사용자가 고침\n", encoding="utf-8")
         again = pf.enhance(self.prd)
         self.assertNotEqual(again, out)
         self.assertEqual(out.read_text(encoding="utf-8"), "사용자가 고침\n")
+
+    def test_check_does_not_claim_user_edits(self):
+        self.write_answers(block("A-01"))
+        out = self.make()
+        self.assertEqual(pf.check(self.prd, out), [])
+        pf.mark_generated(self.prd, out)
+        edited = out.read_text(encoding="utf-8").replace("10만원이다.", "10만원이다. 사용자가 고침.")
+        out.write_text(edited, encoding="utf-8")
+        self.assertEqual(pf.check(self.prd, out), [])
+        self.assertNotEqual(pf.enhance(self.prd), out)
+        self.assertEqual(out.read_text(encoding="utf-8"), edited)
+
+    def test_markdown_hard_break_is_preserved(self):
+        self.prd.write_text(PRD.replace("고객이 신청한다.", "고객이 신청한다.  \n다음 줄."), encoding="utf-8")
+        self.write_answers(block("A-01"))
+        out = self.make()
+        self.assertIn("고객이 신청한다.  \n", out.read_text(encoding="utf-8"))
+        self.assertEqual(pf.check(self.prd, out), [])
+        out.write_text(out.read_text(encoding="utf-8").replace("신청한다.  \n", "신청한다.\n"), encoding="utf-8")
+        self.assertTrue(any("원문이" in e for e in pf.check(self.prd, out)))
 
     def test_enhanced_can_be_enhanced_again(self):
         self.write_answers(block("A-01"))
