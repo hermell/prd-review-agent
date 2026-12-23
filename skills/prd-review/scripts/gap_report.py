@@ -19,6 +19,9 @@ VERDICTS = ["충족", "부분", "누락", "설계 위임", "해당 없음", "추
 SUMMARY_COLS = ["충족", "부분", "누락", "설계 위임", "해당 없음", "P0", "P1", "P2"]
 REQUIRED_FIELDS = ["질문", "선택지", "추천", "왜 필요한가", "PRD 근거", "담당"]
 DESIGN_SECTION = "설계팀 확인 목록"
+# 닫았지만 확정되지 않은 결정 (모르겠음 답변, 꼬리 질문 한도를 넘은 것)
+CLOSED_SECTION = "가정과 후속 확인 목록"
+CLOSED_KINDS = ["가정", "후속 확인"]
 
 ID_RE = r"(?:C|UX|CFE|CBE|CB)-(?:\d{2}|추가-\d{2})"
 QUESTION_HEAD = re.compile(rf"^###\s+\[(P[0-2])\]\s+({ID_RE})(?:\s+(.*))?$")
@@ -89,6 +92,7 @@ class Report:
     malformed_rows: list[int] = field(default_factory=list)
     duplicate_summary: list[str] = field(default_factory=list)
     design_items: dict[str, list[str]] = field(default_factory=dict)
+    closed_items: list[tuple[int, list[str]]] = field(default_factory=list)  # (행 번호, 칸 목록)
     sections: list[str] = field(default_factory=list)
 
     @property
@@ -141,7 +145,7 @@ def parse_report(path: Path) -> Report:
             current = None
             continue
         if not section:
-            m = re.match(r"^-\s*(PRD|검토일|판정|대상 영역):\s*(.+)$", line)
+            m = re.match(r"^-\s*(PRD|검토일|재검토|판정|대상 영역):\s*(.+)$", line)
             if m:
                 rep.header[m.group(1)] = m.group(2).strip()
             continue
@@ -185,7 +189,9 @@ def parse_report(path: Path) -> Report:
             if cells[0] in rep.verdicts:
                 rep.duplicate_verdicts.append(cells[0])
             rep.verdicts[cells[0]] = (cells[1] if len(cells) > 1 else "", cells[2] if len(cells) > 2 else "")
-        elif section in (DESIGN_SECTION, "판정 상세") and cells and cells[0] != "ID" and not re.fullmatch(r"[:\- ]+", cells[0]):
+        elif section == CLOSED_SECTION and cells and re.fullmatch(ID_RE, cells[0]):
+            rep.closed_items.append((i, cells))
+        elif section in (DESIGN_SECTION, CLOSED_SECTION, "판정 상세") and cells and cells[0] != "ID" and not re.fullmatch(r"[:\- ]+", cells[0]):
             rep.malformed_rows.append(i)
     return rep
 

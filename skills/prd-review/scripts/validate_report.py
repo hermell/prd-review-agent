@@ -21,6 +21,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gap_report import (  # noqa: E402
     AREAS,
+    CLOSED_KINDS,
+    CLOSED_SECTION,
     ID_RE,
     REQUIRED_FIELDS,
     DESIGN_SECTION,
@@ -69,7 +71,7 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
     for line in rep.malformed_questions:
         errors.append(f"{line}행: 질문 제목의 우선순위 또는 ID 형식이 잘못됐다")
     for line in rep.malformed_rows:
-        errors.append(f"{line}행: 판정/설계팀 확인 표의 ID 형식이 잘못됐다")
+        errors.append(f"{line}행: 판정/설계팀 확인/가정과 후속 확인 표의 ID 형식이 잘못됐다")
     for label in rep.duplicate_summary:
         errors.append(f"요약 표에 '{label}' 행이 중복된다")
     for prefix, label, title, _ in AREAS:
@@ -108,6 +110,23 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
             errors.append(f"{item_id}: '{DESIGN_SECTION}' 표에 있지만 판정이 설계 위임이 아니다")
         if len(cells) < 2 or not cells[0] or not cells[1]:
             errors.append(f"{item_id}: '{DESIGN_SECTION}' 표의 '설계팀이 정할 것'이나 '산출물'이 비었다")
+
+    closed_ids: set[str] = set()
+    open_p0 = 0  # 답을 못 받은 P0. 다시 묻지는 않지만 착수 판정은 막는다
+    for line, cells in rep.closed_items:
+        item_id, where = cells[0], f"{line}행 {cells[0]}"
+        closed_ids.add(item_id)
+        if len(cells) != 6 or not all(cells):
+            errors.append(f"{where}: '{CLOSED_SECTION}' 표는 여섯 칸(ID, 우선순위, 구분, 내용, 확인할 사람, 근거)을 모두 채운다")
+            continue
+        if cells[1] not in ("P0", "P1", "P2"):
+            errors.append(f"{where}: 우선순위 '{cells[1]}'는 P0, P1, P2 중 하나가 아니다")
+        if cells[2] not in CLOSED_KINDS:
+            errors.append(f"{where}: 구분 '{cells[2]}'는 {CLOSED_KINDS} 중 하나가 아니다")
+        if rep.verdicts.get(item_id, ("",))[0] not in GAP:
+            errors.append(f"{where}: '{CLOSED_SECTION}' 표에 있으면 판정은 부분, 누락, 추가 중 하나여야 한다")
+        if cells[1] == "P0" and cells[2] == "후속 확인":
+            open_p0 += 1
 
     # 3. 질문 블록
     q_by_id: dict[str, list] = {}
@@ -161,16 +180,29 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
         if len(qs) > 1:
             errors.append(f"{item_id}: 질문 블록이 {len(qs)}개다. 한 ID에 한 블록만 둔다")
 
+    for item_id in sorted(closed_ids & set(q_by_id)):
+        errors.append(f"{item_id}: '{CLOSED_SECTION}'으로 닫은 결정을 다시 질문한다")
+    # 꼬리 질문은 원래 질문당 1개, 꼬리의 꼬리는 없다
+    followups = {q.id: q.fields["꼬리 질문"] for q in rep.questions if "꼬리 질문" in q.fields}
+    for item_id, origin in followups.items():
+        if not re.fullmatch(ID_RE, origin):
+            errors.append(f"{item_id}: '꼬리 질문:' 줄에는 원래 질문의 ID 하나만 적는다")
+        elif origin != item_id and origin in followups:
+            errors.append(f"{item_id}: 꼬리 질문 {origin}에서 또 꼬리 질문을 만들었다. '{CLOSED_SECTION}'에 적는다")
+    for origin, n in Counter(followups.values()).items():
+        if n > 1:
+            errors.append(f"{origin}: 꼬리 질문이 {n}개다. 원래 질문당 1개만 묻고 나머지는 '{CLOSED_SECTION}'에 적는다")
+
     # 4. 부분/누락 항목은 질문이 있거나 다른 질문으로 연결되어야 한다
     omitted_p2: Counter = Counter()
     for item_id, (verdict, reason) in rep.verdicts.items():
-        if verdict not in GAP or item_id in q_by_id:
+        if verdict not in GAP or item_id in q_by_id or item_id in closed_ids:
             continue
         target = redirect_target(reason)
         if target:
             if prefix_of(target) not in targets_sel:
                 errors.append(f"{item_id}: '질문은 {target}'라고 했지만 {target}는 대상 영역 밖이라 리포트에 질문이 없다. 이 영역에서 직접 묻는다")
-            elif target not in q_by_id:
+            elif target not in q_by_id and target not in closed_ids:
                 errors.append(f"{item_id}: '질문은 {target}'라고 했지만 {target} 질문 블록이 없다")
         elif "P2 생략" in reason:
             prefix = prefix_of(item_id)
@@ -183,7 +215,7 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
                     errors.append(f"{item_id}: P2 생략 근거가 없다 (기본 {default_p or '추가'}); 우선순위와 이유를 명시한다")
             omitted_p2[prefix] += 1
         else:
-            errors.append(f"{item_id}: 판정이 '{verdict}'인데 질문 블록도 '질문은 <ID>' 연결도 없다")
+            errors.append(f"{item_id}: 판정이 '{verdict}'인데 질문 블록도 '질문은 <ID>' 연결도 '{CLOSED_SECTION}' 행도 없다")
 
     # 5. 요약 표 건수
     totals = Counter()
@@ -205,7 +237,8 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
                 errors.append(f"요약 표 {label} '{col}' 칸이 숫자가 아니다")
             elif got != want:
                 errors.append(f"요약 표 {label} '{col}'={got}, 실제 {want}")
-        if omitted_p2[prefix] and len(qs) + omitted_p2[prefix] <= 15:
+        # 재검토로 질문이 줄어든 리포트에서는 생략한 P2를 되살리지 않는다
+        if "재검토" not in rep.header and omitted_p2[prefix] and len(qs) + omitted_p2[prefix] <= 15:
             errors.append(f"{label}: 15건 이하인데 P2를 생략했다")
         if len(qs) + omitted_p2[prefix] > 15 and any(q.priority == "P2" for q in qs):
             warnings.append(f"{label}: 질문이 15건을 넘는데 P2를 생략하지 않았다")
@@ -225,9 +258,9 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
 
     # 6. 판정 문구
     verdict_line = rep.header.get("판정", "")
-    expected_verdict = "P0 해소 후 착수 가능" if totals["P0"] else "설계 착수 가능"
+    expected_verdict = "P0 해소 후 착수 가능" if totals["P0"] or open_p0 else "설계 착수 가능"
     if verdict_line != expected_verdict:
-        errors.append(f"P0 질문 {totals['P0']}건: 판정은 '{expected_verdict}'이어야 한다 (현재 '{verdict_line}')")
+        errors.append(f"P0 질문 {totals['P0']}건, P0 후속 확인 {open_p0}건: 판정은 '{expected_verdict}'이어야 한다 (현재 '{verdict_line}')")
 
     # 7. 질문 순번 "(n/N)"
     seqs = [q.seq for q in rep.questions]
