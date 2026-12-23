@@ -93,14 +93,23 @@ def review_state(prd: Path) -> tuple[dict, list[str], list[str]] | None:
     return run, finished, [p for p in run["targets"] if p not in finished]
 
 
+def ref_note(run: dict) -> str:
+    paths = [r["path"] for r in run.get("refs", [])]
+    return " / 참고자료 " + ", ".join(paths) if paths else ""
+
+
 def start_review(prd: Path, targets: list[str], refs: list[Path], restart: bool) -> tuple[bool, list[str], list[str], str]:
     """(이어서 하는지, 끝난 영역, 남은 영역, 새로 시작한 이유)"""
     work = work_dir(prd)
+    old = load(work / "review.json")
+    if old and not old.get("done") and not restart and not refs:
+        # 새 대화에서 이어서 할 때는 참고자료를 다시 지정하지 않아도 처음 것을 쓴다
+        refs = [Path(r["path"]) for r in old.get("refs", [])]
     now = {
         "prd": snapshot(prd), "guide": guide_version(), "targets": targets,
-        "refs": sorted(hashlib.sha256(p.read_bytes()).hexdigest()[:12] for p in refs),
+        "refs": sorted(({"path": str(p.resolve()), "hash": hashlib.sha256(p.read_bytes()).hexdigest()[:12]}
+                        for p in refs if p.is_file()), key=lambda r: r["path"]),
     }
-    old = load(work / "review.json")
     reason = ""
     if old and not old.get("done") and not restart:
         names = {"prd": "PRD가 바뀜", "guide": "검토 지침이 바뀜", "targets": "대상 영역이 다름", "refs": "참고자료가 다름"}
@@ -171,9 +180,10 @@ def progress(prd: Path, state: dict) -> dict:
     done, skipped, left = [], [], []
     for n, item in enumerate(state["items"], 1):
         entry = {**item, "n": n}
-        if norm(item["question"]) in texts or item["id"] in state["covered"]:
+        key = norm(item["question"])
+        if key in texts or key in state["covered"]:
             done.append(entry)
-        elif item["id"] in state["skipped"]:
+        elif key in state["skipped"]:
             skipped.append(entry)
         else:
             left.append(entry)
@@ -195,26 +205,37 @@ def interview(prd: Path, report: Path, stage: str | None = None, skip: str | Non
     current = interview_items(report, stage)
     resumed = bool(state and state.get("prd") == now and not state.get("done"))
     if resumed:
-        # 재검토로 리포트에서 닫힌 질문은 더 묻지 않고, 새로 생긴 질문은 뒤에 더한다
+        # 재검토로 리포트가 바뀌었으면 맞춘다. 답하지 않은 질문의 문구가 바뀌었으면 그 자리에서 바꾸고,
+        # 답한 질문의 남은 부분을 묻는 꼬리 질문은 ID가 같아도 새 질문이므로 뒤에 더한다
         texts, known = {norm(i["question"]) for i in current}, {norm(i["question"]) for i in state["items"]}
-        for item in state["items"]:
-            if norm(item["question"]) not in texts and item["id"] not in state["covered"]:
-                state["covered"].append(item["id"])
-        ids = {i["id"] for i in state["items"]}
-        state["items"] += [i for i in current if norm(i["question"]) not in known and i["id"] not in ids]
+        answered = {norm(e["question"]) for e in progress(prd, state)["done"]}
+        fresh = [i for i in current if norm(i["question"]) not in known]
+        for n, item in enumerate(state["items"]):
+            key = norm(item["question"])
+            if key in texts or key in answered:
+                continue
+            new = next((i for i in fresh if i["id"] == item["id"]), None)
+            if new:
+                state["items"][n] = new
+                fresh.remove(new)
+                state["skipped"] = [norm(new["question"]) if k == key else k for k in state["skipped"]]
+            else:
+                state["covered"].append(key)
+        state["items"] += fresh
     else:
         state = {"prd": now, "report": report.name, "stage": stage, "skipped": [], "covered": [], "followup": None, "done": False}
         state["items"] = current
         # 이미 답한 질문은 빼고 시작해야 총 개수가 실제로 물을 개수와 같다
-        answered = {e["id"] for e in progress(prd, state)["done"]}
-        state["items"] = [i for i in state["items"] if i["id"] not in answered]
-    ids = {i["id"] for i in state["items"]}
+        done = {norm(e["question"]) for e in progress(prd, state)["done"]}
+        state["items"] = [i for i in state["items"] if norm(i["question"]) not in done]
     for value, key in ((skip, "skipped"), (covered, "covered")):
         if value:
-            if value not in ids:
-                raise KeyError(f"이 인터뷰에 없는 질문이다: {value}")
-            if value not in state[key]:
-                state[key].append(value)
+            p = progress(prd, state)
+            item = next((e for e in p["left"] + p["skipped"] if e["id"] == value), None)
+            if item is None:
+                raise KeyError(f"이 인터뷰에 남아 있지 않은 질문이다: {value}")
+            if norm(item["question"]) not in state[key]:
+                state[key].append(norm(item["question"]))
     if followup:
         state["followup"] = {"origin": followup[0], "question": followup[1]}
     save(path, state)
@@ -264,7 +285,7 @@ def status(prd: Path) -> list[str]:
             target = ",".join(p.lower() for p in run["targets"])
             done = ", ".join(LABELS[p] for p in finished) or "없음"
             rest = ", ".join(LABELS[p] for p in left) or "없음, 결과를 합치는 단계부터"
-            out.append(f"검토(--target {target}): 끝난 영역 {done} / 남은 영역 {rest}")
+            out.append(f"검토(--target {target}): 끝난 영역 {done} / 남은 영역 {rest}" + ref_note(run))
     for path in sorted(work_dir(prd).glob("interview.*.json")):
         state = load(path)
         if not state or state.get("done"):
@@ -327,6 +348,9 @@ def main() -> int:
         print(f"PRD 지문: {fingerprint(read_text(args.prd))}")
         print("끝난 영역: " + (", ".join(LABELS[p] for p in finished) or "없음"))
         print("남은 영역: " + (", ".join(LABELS[p] for p in left) or "없음. 병합부터 한다"))
+        refs = [r["path"] for r in load(work_dir(args.prd) / "review.json")["refs"]]
+        if refs:
+            print("참고자료: " + ", ".join(refs))
         return 0
 
     if args.command == "review-done":

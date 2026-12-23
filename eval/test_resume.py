@@ -52,6 +52,17 @@ class ResumeTest(unittest.TestCase):
             self.assertEqual((resumed, finished), (False, []), change)
         self.assertEqual(len(list(pf.work_dir(self.prd).glob("history/*/common.md"))), 4)
 
+    def test_references_are_restored_when_resuming(self):
+        ref = self.dir / "ref.md"
+        ref.write_text("a", encoding="utf-8")
+        self.review(refs=[ref])
+        self.area("C")
+        self.assertIn(str(ref.resolve()), rs.status(self.prd)[0])
+        self.assertEqual(self.review()[:2], (True, ["C"]))
+        ref.unlink()
+        resumed, _, _, reason = self.review()
+        self.assertEqual((resumed, reason), (False, "참고자료가 다름"))
+
     def test_finished_review_is_not_resumed(self):
         self.review(["CB"])
         self.area("CB")
@@ -123,6 +134,24 @@ class ResumeTest(unittest.TestCase):
         self.go()
         self.write_report(("P0", "C-03", "대상은?", ""), ("P0", "C-06", "한도는?", ""))
         self.assertEqual([i["id"] for i in self.go()[2]["left"]], ["C-03", "C-06"])
+
+    def test_followup_under_same_id_is_asked(self):
+        self.default_report()
+        self.go()
+        self.answer("A-01", "C-02", "범위는?")
+        self.write_report(("P0", "C-02", "제외 범위는?", "- 꼬리 질문: C-02\n"), ("P0", "C-03", "대상은?", ""), ("P0", "C-06", "한도는?", ""))
+        p = self.go()[2]
+        self.assertEqual((p["total"], len(p["done"])), (4, 1))
+        self.assertIn("제외 범위는?", [i["question"] for i in p["left"]])
+        p = self.go(skip="C-02")[2]  # 답한 옛 질문이 아니라 남은 질문을 건너뛴다
+        self.assertEqual([i["question"] for i in p["skipped"]], ["제외 범위는?"])
+
+    def test_reworded_unanswered_question_keeps_number(self):
+        self.default_report()
+        self.go()
+        self.write_report(("P0", "C-02", "범위는 어디까지?", ""), ("P0", "C-03", "대상은?", ""), ("P0", "C-06", "한도는?", ""))
+        p = self.go()[2]
+        self.assertEqual((p["total"], p["left"][0]["question"], p["left"][0]["n"]), (3, "범위는 어디까지?", 1))
 
     def test_changed_prd_stops_interview(self):
         self.default_report()
