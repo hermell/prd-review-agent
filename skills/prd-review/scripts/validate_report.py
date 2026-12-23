@@ -2,7 +2,7 @@
 """갭 리포트가 templates/gap-report.md 형식과 규칙을 지키는지 검사한다.
 
 사용법:
-  python3 validate_report.py <리포트.md> [--checklists <체크리스트 폴더>]
+  python3 validate_report.py <리포트.md> [--checklists <체크리스트 폴더>] [--prd <PRD>]
 
 머리말에 '- 대상 영역:' 줄이 있으면(--target 으로 만든 리포트) 그 영역만 검사한다.
 
@@ -35,11 +35,13 @@ from gap_report import (  # noqa: E402
     redirect_target,
 )
 
+from prd_flow import fingerprint, read_text  # noqa: E402
+
 DEFAULT_CHECKLISTS = Path(__file__).resolve().parent.parent / "checklists"
 GAP = {"부분", "누락", "추가"}
 
 
-def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[str], dict]:
+def validate(report_path: Path, checklist_dir: Path, prd: Path | None = None) -> tuple[list[str], list[str], dict]:
     errors: list[str] = []
     warnings: list[str] = []
     rep = parse_report(report_path)
@@ -59,6 +61,12 @@ def validate(report_path: Path, checklist_dir: Path) -> tuple[list[str], list[st
     for name in ["요약"] + [a[2] for a in areas] + [DESIGN_SECTION, "판정 상세"]:
         if name not in rep.sections:
             errors.append(f"'## {name}' 절이 없다")
+
+    stamp = rep.header.get("PRD 지문", "")
+    if prd is not None and not stamp:
+        warnings.append("머리말에 '- PRD 지문:' 줄이 없다. 다음 검토에서 PRD가 바뀌었는지 알 수 없다")
+    elif prd is not None and stamp != fingerprint(read_text(prd)):
+        errors.append(f"PRD 지문 {stamp}이 지금 PRD({fingerprint(read_text(prd))})와 다르다")
 
     review_date = rep.header.get("검토일", "")
     if review_date:
@@ -282,11 +290,15 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("report", type=Path)
     ap.add_argument("--checklists", type=Path, default=DEFAULT_CHECKLISTS)
+    ap.add_argument("--prd", type=Path, help="주면 리포트의 PRD 지문이 이 파일과 같은지 본다")
     args = ap.parse_args()
+    if args.prd and not args.prd.is_file():
+        print(f"PRD 파일이 없다: {args.prd}", file=sys.stderr)
+        return 2
     if not args.report.is_file():
         print(f"리포트 파일이 없다: {args.report}", file=sys.stderr)
         return 2
-    errors, warnings, stats = validate(args.report, args.checklists)
+    errors, warnings, stats = validate(args.report, args.checklists, args.prd)
     print(f"검사 대상: {args.report}")
     if len(stats["targets"]) < len(AREAS):
         print(f"대상 영역: {', '.join(stats['targets'])}")

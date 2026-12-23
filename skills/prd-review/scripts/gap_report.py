@@ -145,7 +145,7 @@ def parse_report(path: Path) -> Report:
             current = None
             continue
         if not section:
-            m = re.match(r"^-\s*(PRD|검토일|재검토|판정|대상 영역):\s*(.+)$", line)
+            m = re.match(r"^-\s*(PRD|PRD 지문|검토일|재검토|판정|대상 영역):\s*(.+)$", line)
             if m:
                 rep.header[m.group(1)] = m.group(2).strip()
             continue

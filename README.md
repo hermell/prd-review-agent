@@ -68,6 +68,9 @@ cp -r /tmp/prd-review-agent/skills/prd-review .agents/skills/
 2. 결과를 합치면서 영역 간 중복 질문을 한 곳으로 모으고 우선순위(P0/P1/P2)를 정리합니다.
 3. `docs/master-prd.gap-report.md`를 쓰고, 검사 스크립트로 형식과 건수를 확인합니다.
 4. 답변을 받은 뒤 `/prd-review-agent:prd-review docs/master-prd.md --answers answers.md` 또는 "답변 반영해서 다시 검토해줘"라고 하면 답이 온 항목만 다시 판정합니다.
+5. 답이 하나라도 있으면 답을 더한 PRD 사본 `docs/master-prd.enhanced.md`를 만듭니다. 원본 PRD는 고치지 않고, 더한 줄마다 `보강 (답변 A-01)` 또는 `보강 (가정 A-02)`를 붙입니다. 아직 정하지 못한 것은 끝의 `보강 목록`에만 적습니다. 직접 고친 보강본은 덮어쓰지 않습니다.
+
+답변은 어느 영역을 검토하든 `docs/master-prd.answers.md` 한 곳에 모입니다. `--target cbe`로 답한 내용은 전체 검토나 다른 영역 검토에서 다시 묻지 않습니다. PRD가 바뀌면 바뀐 줄을 찾아 다시 검토하고, 확인이 필요한 답만 한 번에 모아 묻습니다. 이전 리포트는 `.prd-review/` 안에 보관합니다.
 
 ### 한 영역만 검토하기 (`--target`)
 
@@ -96,7 +99,7 @@ PRD는 IT 지식이 없는 현업 부서가 쓴다고 보고 질문을 나눕니
 - 관련 PRD, 운영 가이드, 제휴사 연계 설계서·API 명세가 있다면 요청에 열람 허용 파일 경로를 함께 지정할 수 있습니다. CBE는 제공된 근거를 먼저 대조하고 자료가 부족하면 확보 가능 여부만 현업에 묻습니다.
 - CBE는 PRD와 참고자료를 먼저 검토한 뒤 관련 [업무 인터뷰 Knowledge](skills/prd-review/references/cbe-interview-knowledge.md)만 참조합니다. 12개 패턴은 질문 후보이며 특정 기관의 정책이 아닙니다. 기존 조건으로 답할 수 없는 독립적인 업무 누락·모순과 인터뷰 중 발견한 후속 결정도 꼬리 질문 한도 안에서 묻습니다. CBE Knowledge가 없으면 체크리스트로 계속 진행합니다.
 - CBE만 테스트하려면 `--target cbe --interview`를 사용하세요. 이전 보고서 재개 전 PRD 판본, 대상 영역, 질문 및 지침 판본을 대조합니다. PRD 판본이 같으면 이전 답변을 자동으로 적용하고, 바뀌었으면 확인이 필요한 답변만 한 번에 모아 묻습니다. 버전 비교 테스트에는 답변 파일이 없는 새 사본 폴더를 사용합니다.
-- 인터뷰 모드: `/prd-review-agent:prd-review docs/master-prd.md --interview` 또는 "하나씩 물어봐줘"라고 하면 질문을 하나씩 보여주고, 답을 전체 검토는 `docs/master-prd.answers.md`, 영역 지정 검토는 `docs/master-prd.answers.cbe.md`처럼 영역별로 분리해 저장한 뒤 리포트를 다시 판정합니다.
+- 인터뷰 모드: `/prd-review-agent:prd-review docs/master-prd.md --interview` 또는 "하나씩 물어봐줘"라고 하면 질문을 하나씩 보여주고, 답을 `docs/master-prd.answers.md`에 저장한 뒤 리포트를 다시 판정하고 보강본 PRD를 만듭니다.
 
 ## 구성
 
@@ -111,6 +114,8 @@ skills/prd-review/       /prd-review 스킬 (실행 순서와 병합 규칙)
   checklists/            영역별 필수 정보 체크리스트
   templates/gap-report.md      리포트 형식
   scripts/validate_report.py   리포트 형식, 전 항목 판정, 요약 건수, 질문 순번 검사
+  references/answers-and-enhanced-prd.md  답변 파일과 보강본 PRD 형식
+  scripts/prd_flow.py          PRD 변경 확인, 답변 파일 검사, 보강본 만들기와 원문 보존 검사
   scripts/number_questions.py  질문 제목 끝에 순번 (n/N) 붙이기
 agents/                  영역별 검토 서브에이전트 5개
   common-reviewer.md  ux-reviewer.md  cfe-reviewer.md  cbe-reviewer.md  cb-reviewer.md
