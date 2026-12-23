@@ -282,10 +282,12 @@ def status(prd: Path) -> list[str]:
         if run["prd"] != now:
             out.append("검토: 도중에 멈췄고 그 뒤 PRD가 바뀌어 처음부터 다시 해야 한다")
         else:
-            target = ",".join(p.lower() for p in run["targets"])
+            # 전체 검토에 --target을 붙이면 리포트 파일 이름이 달라지므로 일부 영역일 때만 보여 준다
+            full = len(run["targets"]) == len(AREAS)
+            target = "전체 영역" if full else "--target " + ",".join(p.lower() for p in run["targets"])
             done = ", ".join(LABELS[p] for p in finished) or "없음"
             rest = ", ".join(LABELS[p] for p in left) or "없음, 결과를 합치는 단계부터"
-            out.append(f"검토(--target {target}): 끝난 영역 {done} / 남은 영역 {rest}" + ref_note(run))
+            out.append(f"검토({target}): 끝난 영역 {done} / 남은 영역 {rest}" + ref_note(run))
     for path in sorted(work_dir(prd).glob("interview.*.json")):
         state = load(path)
         if not state or state.get("done"):

@@ -52,6 +52,13 @@ class ResumeTest(unittest.TestCase):
             self.assertEqual((resumed, finished), (False, []), change)
         self.assertEqual(len(list(pf.work_dir(self.prd).glob("history/*/common.md"))), 4)
 
+    def test_status_shows_target_only_for_partial_review(self):
+        self.review()
+        self.assertIn("검토(전체 영역)", rs.status(self.prd)[0])
+        self.assertNotIn("--target", rs.status(self.prd)[0])
+        self.review(targets=["CB"])
+        self.assertIn("검토(--target cb)", rs.status(self.prd)[0])
+
     def test_references_are_restored_when_resuming(self):
         ref = self.dir / "ref.md"
         ref.write_text("a", encoding="utf-8")
