@@ -87,6 +87,15 @@ cp -r /tmp/prd-review-agent/skills/prd-review .agents/skills/
 
 리포트의 질문 제목 끝에는 `(3/24)`처럼 순번과 총 개수가 붙고, 인터뷰 모드는 질문마다 `질문 3/24`를 보여줍니다.
 
+### 이어하기
+
+창이 닫혔거나 "그만"으로 멈췄으면 같은 폴더에서 "이어서 해줘"라고 하세요. PRD 경로는 몰라도 됩니다. 명령으로는 `/prd-review-agent:prd-review --resume`입니다.
+
+- 인터뷰는 남은 질문부터 처음 번호 그대로 이어집니다. "건너뛰기"한 질문은 마지막에 다시 묻습니다.
+- 영역별 검토는 끝난 영역을 다시 돌리지 않고 남은 영역만 검토합니다.
+- 그 사이 PRD가 바뀌었으면 먼저 다시 검토합니다. 받은 답은 남아 있습니다.
+- 지금까지 답한 것만으로 보강본을 만들려면 "답변 반영해줘"라고 하세요.
+
 ### 현업 작성자를 위한 질문 방식
 
 PRD는 IT 지식이 없는 현업 부서가 쓴다고 보고 질문을 나눕니다.
@@ -116,6 +125,7 @@ skills/prd-review/       /prd-review 스킬 (실행 순서와 병합 규칙)
   scripts/validate_report.py   리포트 형식, 전 항목 판정, 요약 건수, 질문 순번 검사
   references/answers-and-enhanced-prd.md  답변 파일과 보강본 PRD 형식
   scripts/prd_flow.py          PRD 변경 확인, 답변 파일 검사, 보강본 만들기와 원문 보존 검사
+  scripts/resume.py            끊긴 검토와 인터뷰의 진행 상황 기록, 이어하기
   scripts/number_questions.py  질문 제목 끝에 순번 (n/N) 붙이기
 agents/                  영역별 검토 서브에이전트 5개
   common-reviewer.md  ux-reviewer.md  cfe-reviewer.md  cbe-reviewer.md  cb-reviewer.md
