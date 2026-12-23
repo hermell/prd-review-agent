@@ -1,7 +1,7 @@
 {
   "name": "prd-review-agent",
   "displayName": "PRD 보완 질문 에이전트",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "마스터 PRD를 읽고 UX/디자인, 채널 프론트엔드, 채널 백엔드, 코어뱅킹 개발설계서를 쓰기 전에 부족한 정보를 영역별 질문 리포트로 돌려준다.",
   "author": {
     "name": "hermell"

@@ -30,6 +30,8 @@ jobs:
             python3 skills/prd-review/scripts/validate_report.py "$r"
             python3 skills/prd-review/scripts/number_questions.py "$r" --check
           done
+      - name: 스크립트 테스트
+        run: python3 -m unittest discover -s eval -p "test_*.py"
       - name: 비교 스크립트 자체 점검 (골든 대 골든은 100%)
         run: |
           for r in examples/*/*.gap-report.md; do
