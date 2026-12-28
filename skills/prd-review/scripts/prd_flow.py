@@ -107,8 +107,8 @@ class Answer:
         return self.fields.get("상태", "")
 
 
-def load_answers(path: Path) -> tuple[list[Answer], list[str]]:
-    """(대체되지 않은 유효한 답, 오류)"""
+def parse_answers(path: Path) -> tuple[list[Answer], list[str]]:
+    """(대체된 답까지 모두, 오류)"""
     items: list[Answer] = []
     errors: list[str] = []
     current: Answer | None = None
@@ -128,7 +128,6 @@ def load_answers(path: Path) -> tuple[list[Answer], list[str]]:
         elif not current and re.match(rf"^-\s*{ID_RE}\b", line):
             errors.append(f"{i}행: 이전 형식의 답변이다. 답변 블록으로 옮긴다")
     seen: set[str] = set()
-    replaced: set[str] = set()
     for a in items:
         where = f"{a.line}행 {a.key}"
         for f in ANSWER_FIELDS:
@@ -140,10 +139,16 @@ def load_answers(path: Path) -> tuple[list[Answer], list[str]]:
         if old:
             if old not in seen:
                 errors.append(f"{where}: 대체하는 답 '{old}'이 앞에 없다")
-            replaced.add(old)
         if a.key in seen:
             errors.append(f"{where}: 답변 번호가 중복된다")
         seen.add(a.key)
+    return items, errors
+
+
+def load_answers(path: Path) -> tuple[list[Answer], list[str]]:
+    """(대체되지 않은 유효한 답, 오류)"""
+    items, errors = parse_answers(path)
+    replaced = {a.fields.get("대체") for a in items}
     return [a for a in items if a.key not in replaced], errors
 
 
